@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Level } from '../engine/level';
+import type { Level } from '../engine/world/level';
 import { createGrass, createUndergrowth, cullGrass, createTrees, plantUniforms } from './plants';
 import { createProps } from './props';
 import { createTerrain } from './terrain';

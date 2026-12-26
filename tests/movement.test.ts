@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TUNING } from '../src/engine/player';
+import { TUNING } from '../src/engine/player/tuning';
+import { planTraverse } from '../src/engine/player/traverse';
 import { Sim } from '../src/engine/sim';
 import { block, field, hold } from './helpers';
 
@@ -124,7 +125,7 @@ describe('actions', () => {
     hold(sim, fwd, 0.85);
     hold(sim, { ...fwd, action: true }, 0.1);
     expect(sim.player.mode).toBe('vault');
-    expect(sim.player.traverse?.kind).toBe('vault');
+    expect(sim.player.traverse?.plan.kind).toBe('vault');
     hold(sim, fwd, 1);
     expect(sim.player.pos.z).toBeGreaterThan(4.3);
     expect(sim.player.pos.y).toBeLessThan(0.1);
@@ -135,7 +136,7 @@ describe('actions', () => {
       const sim = await make({ solids: [block(0, 3, 6, h, 4)] });
       hold(sim, { ...fwd, slow: true }, 0.3);
       hold(sim, { action: true }, 0.05);
-      expect(sim.player.traverse?.kind).toBe(kind);
+      expect(sim.player.traverse?.plan.kind).toBe(kind);
       hold(sim, {}, 1.5);
       expect(sim.player.pos.y).toBeCloseTo(h, 1);
     }
@@ -143,9 +144,9 @@ describe('actions', () => {
 
   it('will not climb what is too tall or blocked above', async () => {
     const tall = await make({ solids: [block(0, 1.2, 6, 2.6, 1)] });
-    expect(tall.player.findTraverse(0, 1)).toBeNull();
+    expect(planTraverse(tall.player, 0, 1)).toBeNull();
     const lidded = await make({ solids: [block(0, 1.2, 6, 1, 1), block(0, 1.2, 6, 1, 1, 1.3)] });
-    expect(lidded.player.findTraverse(0, 1)).toBeNull();
+    expect(planTraverse(lidded.player, 0, 1)).toBeNull();
   });
 
   it('dives from a run into prone', async () => {
@@ -183,7 +184,7 @@ describe('cover', () => {
     expect(sim.player.mode).toBe('cover');
     expect(sim.player.pos.x).toBeLessThan(-0.8);
     let edge = false;
-    hold(sim, { moveX: 1 }, 1.4, () => (edge ||= sim.player.coverEdge !== 0));
+    hold(sim, { moveX: 1 }, 1.4, () => (edge ||= sim.player.cover?.edge !== 0));
     expect(edge).toBe(true);
     sim.reset();
     hold(sim, fwd, 1.2);

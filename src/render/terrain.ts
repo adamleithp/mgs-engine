@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type { Level } from '../engine/level';
+import type { Level } from '../engine/world/level';
 import { clamp01, fbm2 } from '../engine/math';
-import { groundWeights } from '../game/valley';
 import { surfaces } from './surfaceMaterial';
 
 /** Ground weights baked to two textures, so the shader and the simulation agree on what is where. */
@@ -13,14 +12,14 @@ function weightTextures(level: Level, size: number) {
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) / size) * 2 * h - h;
       const z = ((j + 0.5) / size) * 2 * h - h;
-      const w = groundWeights(x, z);
+      const w = level.ground(x, z);
       const k = (j * size + i) * 4;
-      a[k] = (w.grass ?? 0) * 255;
-      a[k + 1] = (w.leaves ?? 0) * 255;
-      a[k + 2] = (w.mud ?? 0) * 255;
-      a[k + 3] = (w.gravel ?? 0) * 255;
-      b[k] = (w.rock ?? 0) * 255;
-      b[k + 1] = (w.concrete ?? 0) * 255;
+      a[k] = w.grass * 255;
+      a[k + 1] = w.leaves * 255;
+      a[k + 2] = w.mud * 255;
+      a[k + 3] = w.gravel * 255;
+      b[k] = w.rock * 255;
+      b[k + 1] = w.concrete * 255;
       b[k + 2] = clamp01(level.foliage(x, z)) * 255;
       b[k + 3] = 255;
     }

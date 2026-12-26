@@ -4,7 +4,7 @@ import { UNIFORM_IDS, type UniformId } from '../engine/concealment';
 import { angleDelta, clamp, damp, lerp, yawOf, type Vec3 } from '../engine/math';
 import { ITEM_KINDS, ITEMS, type ItemKind } from '../engine/items';
 import { Sim, TICK } from '../engine/sim';
-import { valley } from '../game/valley';
+import { valley } from '../game/valley/valley';
 import { CameraRig } from '../render/cameraRig';
 import { Character } from '../render/character';
 import { itemMesh } from '../render/itemModels';

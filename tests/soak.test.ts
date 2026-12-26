@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { UNIFORM_IDS } from '../src/engine/concealment';
 import { createRng } from '../src/engine/math';
-import { TUNING, type Command } from '../src/engine/player';
+import type { Command } from '../src/engine/player/command';
+import { TUNING } from '../src/engine/player/tuning';
 import { Sim } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
+import { valley } from '../src/game/valley/valley';
 import { hold } from './helpers';
 
 const LONG = !!process.env.SOAK;
@@ -21,11 +22,11 @@ function masher(seed: number) {
       left = Math.floor(5 + r() * 110);
       const a = r() * Math.PI * 2;
       const m = r() < 0.15 ? 0 : r() < 0.2 ? 0.4 : 1;
-      c = { moveX: Math.cos(a) * m, moveY: Math.sin(a) * m, yaw: r() * 6.28, pitch: r() * 1.5 - 0.6, aim: r() < 0.25, sprint: r() < 0.4, slow: r() < 0.15, crouch: false, prone: false, action: false, interact: false, cancel: false };
+      c = { moveX: Math.cos(a) * m, moveY: Math.sin(a) * m, yaw: r() * 6.28, pitch: r() * 1.5 - 0.6, aim: r() < 0.25, sprint: r() < 0.4, slow: r() < 0.15, crouch: false, prone: false, action: false, interact: false, disguise: false, cancel: false };
     }
     // Other buttons cancel a throw, so ease off them while aiming or nothing would ever fly.
     const k = c.aim ? 0.08 : 1;
-    return { ...c, yaw: c.yaw + Math.sin(left * 0.05) * 0.4, crouch: r() < 0.008 * k, prone: r() < 0.006 * k, action: r() < 0.02 * k, interact: r() < 0.05 * k, cancel: r() < 0.004 * k };
+    return { ...c, yaw: c.yaw + Math.sin(left * 0.05) * 0.4, crouch: r() < 0.008 * k, prone: r() < 0.006 * k, action: r() < 0.02 * k, interact: r() < 0.05 * k, disguise: r() < 0.002 * k, cancel: r() < 0.004 * k };
   };
 }
 
@@ -75,7 +76,7 @@ describe('the real level survives random play', () => {
         if (!(f.pos.y > valley.height(f.pos.x, f.pos.z) - 0.3)) problems.push(`${f.kind} under the ground ${f.pos.x},${f.pos.y},${f.pos.z}`);
       if (sim.phase !== 'playing') {
         sim.phase = 'playing';
-        for (const g of sim.guards) g.reset(sim.physics);
+        sim.guards.forEach((g, k) => g.reset(sim.orders.guards[k]));
       }
       modes.add(p.mode).add(p.stance);
       const at = `t=${(i / 60).toFixed(1)} ${p.mode}/${p.stance} (${p.pos.x.toFixed(2)}, ${p.pos.y.toFixed(2)}, ${p.pos.z.toFixed(2)})`;
@@ -121,7 +122,7 @@ describe('the level itself', () => {
         // Whole numbers land exactly on terrain vertices, which is where rays can slip through.
         const g = sim.physics.ground(x, 40, z);
         expect(g, `${x},${z}`).not.toBeNull();
-        if (g && g.surface === valley.surface(x, z) && !valley.solids.some((s) => Math.hypot(s.pos.x - x, s.pos.z - z) < 12))
+        if (g && g.solid === null && !valley.solids.some((s) => Math.hypot(s.pos.x - x, s.pos.z - z) < 12))
           expect(Math.abs(g.y - valley.height(x, z))).toBeLessThan(0.02);
       }
     }
@@ -138,9 +139,9 @@ describe('the level itself', () => {
   it('lets guards reach every patrol point, and leaves a way to the goal', async () => {
     const sim = await Sim.create(valley);
     for (const route of valley.patrols) {
-      route.points.forEach((p, i) => {
+      route.forEach((p, i) => {
         expect(sim.nav.walkable(p.x, p.z), `${p.x},${p.z}`).toBe(true);
-        expect(sim.nav.path(p, route.points[(i + 1) % route.points.length]), `${p.x},${p.z}`).not.toBeNull();
+        expect(sim.nav.path(p, route[(i + 1) % route.length]), `${p.x},${p.z}`).not.toBeNull();
       });
     }
     expect(sim.nav.path(valley.spawn, valley.goal)).not.toBeNull();

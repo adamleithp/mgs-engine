@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { byLowness } from '../src/engine/concealment';
-import { TUNING } from '../src/engine/player';
+import { byLowness } from '../src/engine/stance';
+import { TUNING } from '../src/engine/player/tuning';
 import { BONES } from '../src/render/bodyMesh';
 import { PoseSolver, type PoseInput } from '../src/render/pose';
 

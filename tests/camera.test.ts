@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import type { Level } from '../src/engine/level';
+import type { Level } from '../src/engine/world/level';
 import { Sim, TICK } from '../src/engine/sim';
-import { CameraRig } from '../src/render/cameraRig';
+import { CameraRig, subjectOf } from '../src/render/cameraRig';
 import { block, field, hold } from './helpers';
 
 const LOW = { solids: [block(0, 2, 8, 1, 0.4)] };
@@ -14,8 +14,7 @@ async function pan(over: Partial<Level>, slide = 0) {
   const p = sim.player;
   rig.yaw = 0;
   const draw = () => {
-    const cover = p.mode === 'cover' ? { normal: p.coverNormal, top: p.coverLow ? p.coverTop : null } : null;
-    rig.update({ pos: p.pos, lowness: p.lowness, speed: p.speed, cover, edge: p.edgeDirection }, sim.physics, TICK);
+    rig.update(subjectOf(p), sim.physics, TICK);
   };
   hold(sim, { moveY: 1 }, 1.5, draw);
   hold(sim, { moveX: slide }, slide ? 7 : 0, draw);
@@ -61,7 +60,7 @@ it.each([['low', LOW], ['high', HIGH]] as const)('at the end of a %s wall it sli
     r.rig.yaw = 0;
     for (let i = 0; i < 90; i++) {
       const p = r.sim.player;
-      r.rig.update({ pos: p.pos, lowness: p.lowness, speed: 0, cover: { normal: p.coverNormal, top: p.coverLow ? p.coverTop : null }, edge: p.edgeDirection }, r.sim.physics, TICK);
+      r.rig.update(subjectOf(p), r.sim.physics, TICK);
     }
     // The wall ends 4 m out, and the body stops short of that.
     expect(r.rig.camera.position.x * -way).toBeGreaterThan(4.3);

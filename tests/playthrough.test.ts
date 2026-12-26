@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { UNIFORM_IDS } from '../src/engine/concealment';
 import { yawOf } from '../src/engine/math';
 import { Sim } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
+import { valley } from '../src/game/valley/valley';
 import { cmd } from './helpers';
 
 /** Plays the real level with the same controls a person has. */

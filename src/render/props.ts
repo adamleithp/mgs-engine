@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Level, Solid } from '../engine/level';
+import type { Level, Solid } from '../engine/world/level';
 import { createRng } from '../engine/math';
 import { surfaceMaterial } from './surfaceMaterial';
 

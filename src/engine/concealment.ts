@@ -1,7 +1,6 @@
 import { clamp } from './math';
-
-export const SURFACES = ['grass', 'leaves', 'mud', 'gravel', 'rock', 'concrete', 'metal'] as const;
-export type Surface = (typeof SURFACES)[number];
+import { byLowness } from './stance';
+import type { Surface } from './surface';
 
 export const UNIFORM_IDS = ['fieldcoat', 'strawgrass', 'dapplewood', 'siltwash', 'scree', 'slab', 'dusk'] as const;
 export type UniformId = (typeof UNIFORM_IDS)[number];
@@ -9,9 +8,7 @@ export type UniformId = (typeof UNIFORM_IDS)[number];
 export interface UniformSpec {
   name: string;
   note: string;
-  /** Points added to the hidden percentage on each surface. */
   match: Record<Surface, number>;
-  /** Extra points when out of direct sun. */
   shade: number;
 }
 
@@ -62,36 +59,39 @@ export const UNIFORMS: Record<UniformId, UniformSpec> = {
 
 export interface ConcealmentInput {
   uniform: UniformId;
-  /** What the body reads against: the ground, or the wall when pressed to one. */
   surface: Surface;
-  /** 0 standing, 1 crouched, 2 prone. Fractions while changing stance. */
   lowness: number;
-  /** Actual horizontal speed in m/s. */
   speed: number;
-  /** Seconds since the last movement. */
   stillFor: number;
-  /** 0..1 density of tall grass around the body. */
   foliage: number;
   inShade: boolean;
   againstWall: boolean;
 }
 
-export type ConcealmentPart = 'base' | 'camo' | 'stance' | 'motion' | 'foliage' | 'shade' | 'wall';
-export interface Concealment {
-  /** 0..100. */
-  hidden: number;
-  parts: Record<ConcealmentPart, number>;
+export interface SheepInput {
+  surface: Surface;
+  speed: number;
+  alarmed: boolean;
+  doubt: number;
 }
 
-/** Piecewise-linear lookup over standing / crouched / prone. */
-export const byLowness = (lowness: number, values: readonly [number, number, number]) =>
-  lowness <= 1
-    ? values[0] + (values[1] - values[0]) * clamp(lowness, 0, 1)
-    : values[1] + (values[2] - values[1]) * clamp(lowness - 1, 0, 1);
+export const CONCEALMENT_PARTS = ['base', 'camo', 'stance', 'motion', 'foliage', 'shade', 'wall', 'sheep', 'alarm', 'doubt'] as const;
+export type ConcealmentPart = (typeof CONCEALMENT_PARTS)[number];
+
+export interface Concealment {
+  readonly hidden: number;
+  readonly parts: Readonly<Partial<Record<ConcealmentPart, number>>>;
+}
+
+function total(parts: Concealment['parts']): Concealment {
+  let sum = 0;
+  for (const part of CONCEALMENT_PARTS) sum += parts[part] ?? 0;
+  return { hidden: clamp(sum, 0, 100), parts };
+}
 
 export function computeConcealment(i: ConcealmentInput): Concealment {
   const spec = UNIFORMS[i.uniform];
-  const parts = {
+  return total({
     base: 5,
     camo: spec.match[i.surface],
     stance: byLowness(i.lowness, [0, 12, 25]),
@@ -99,10 +99,19 @@ export function computeConcealment(i: ConcealmentInput): Concealment {
     foliage: i.foliage * byLowness(i.lowness, [4, 20, 28]),
     shade: i.inShade ? 8 + spec.shade : 0,
     wall: i.againstWall ? 8 : 0,
-  };
-  const total = Object.values(parts).reduce((a, b) => a + b, 0);
-  return { hidden: clamp(total, 0, 100), parts };
+  });
 }
 
-/** How far away a calm guard looking straight at you can pick you out. */
+const SHEEP_BELONG: Record<Surface, number> = { grass: 94, leaves: 84, mud: 84, gravel: 72, rock: 78, concrete: 44, metal: 20 };
+const SHEEP_AMBLE = 1.3;
+
+export function computeSheep(i: SheepInput): Concealment {
+  return total({
+    sheep: SHEEP_BELONG[i.surface],
+    motion: i.speed < 0.05 ? 3 : -Math.min(40, Math.max(0, i.speed - SHEEP_AMBLE) * 45),
+    alarm: i.alarmed ? -45 : 0,
+    doubt: -i.doubt,
+  });
+}
+
 export const sightDistance = (hidden: number) => 2 + 43 * Math.pow(1 - clamp(hidden, 0, 100) / 100, 1.35);

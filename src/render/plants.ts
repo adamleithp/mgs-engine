@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Level, PlantKind } from '../engine/level';
+import type { Level, PlantKind } from '../engine/world/level';
 import { createRng, lerp } from '../engine/math';
-import { groundWeights, reeds, tallGrass } from '../game/valley';
 import { leafTexture, needleTexture } from './patterns';
 import { surfaceMaterial } from './surfaceMaterial';
 
@@ -186,11 +185,11 @@ export function createGrass(level: Level, u: PlantUniforms) {
   const group = new THREE.Group();
   const solid = insideSolid(level);
   group.add(
-    scatter(level, clump(9, 4, 0.98, 0.026, 0.26, 5, true), grassMaterial(u, 0.07, 62), 0.36, 21, 62, (x, z) => (solid(x, z) ? 0 : tallGrass(x, z))),
-    scatter(level, clump(8, 4, 1.35, 0.03, 0.22, 9, true, true), grassMaterial(u, 0.05, 60), 0.42, 23, 60, (x, z) => (solid(x, z) ? 0 : reeds(x, z))),
+    scatter(level, clump(9, 4, 0.98, 0.026, 0.26, 5, true), grassMaterial(u, 0.07, 62), 0.36, 21, 62, (x, z) => (solid(x, z) ? 0 : level.tallGrass(x, z))),
+    scatter(level, clump(8, 4, 1.35, 0.03, 0.22, 9, true, true), grassMaterial(u, 0.05, 60), 0.42, 23, 60, (x, z) => (solid(x, z) ? 0 : level.reeds(x, z))),
     scatter(level, clump(15, 2, 0.17, 0.011, 0.26, 6, false), grassMaterial(u, 0.12, 30), 0.44, 22, 30, (x, z) => {
-      const w = groundWeights(x, z);
-      return solid(x, z) ? 0 : (w.grass ?? 0) * 0.85 + (w.leaves ?? 0) * 0.13 + (w.gravel ?? 0) * 0.07 + (w.rock ?? 0) * 0.14;
+      const w = level.ground(x, z);
+      return solid(x, z) ? 0 : w.grass * 0.85 + w.leaves * 0.13 + w.gravel * 0.07 + w.rock * 0.14;
     }),
   );
   return group;
@@ -301,14 +300,14 @@ export function createUndergrowth(level: Level, u: PlantUniforms) {
   pebble.scale(1.3, 0.7, 1);
   const stones = scatter(level, pebble, surfaceMaterial('rock', { size: 0.7, bump: 1 }), 0.9, 25, 45, (x, z) => {
     if (solid(x, z)) return 0;
-    const w = groundWeights(x, z);
-    return (w.rock ?? 0) * 0.55 + (w.mud ?? 0) * 0.28 + (w.gravel ?? 0) * 0.2 + (w.grass ?? 0) * 0.02 + (w.concrete ?? 0) * 0.02;
+    const w = level.ground(x, z);
+    return w.rock * 0.55 + w.mud * 0.28 + w.gravel * 0.2 + w.grass * 0.02 + w.concrete * 0.02;
   }, -0.01);
   const twig = BufferGeometryUtils.mergeGeometries([
     new THREE.CylinderGeometry(0.008, 0.018, 0.9, 5).rotateZ(1.5),
     new THREE.CylinderGeometry(0.005, 0.01, 0.4, 4).rotateZ(1.2).rotateY(0.7).translate(0.2, 0.02, 0.12),
   ]);
-  const sticks = scatter(level, twig, surfaceMaterial('bark', { size: 0.8 }), 1.3, 26, 34, (x, z) => (solid(x, z) ? 0 : (groundWeights(x, z).leaves ?? 0) * 0.5), -0.015);
+  const sticks = scatter(level, twig, surfaceMaterial('bark', { size: 0.8 }), 1.3, 26, 34, (x, z) => (solid(x, z) ? 0 : level.ground(x, z).leaves * 0.5), -0.015);
   group.add(stones, sticks);
   return group;
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { byLowness } from '../engine/concealment';
+import { byLowness } from '../engine/stance';
 import { clamp, clamp01, damp, lerp, smoothstep, TAU } from '../engine/math';
 import { BIND, BONES, type Bone } from './bodyMesh';
 

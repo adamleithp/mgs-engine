@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CARRY_LIMIT, ITEM_KINDS } from '../src/engine/items';
 import type { SimEvent } from '../src/engine/sim';
 import { Sim, TICK } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
+import { valley } from '../src/game/valley/valley';
 import { block, field, hold } from './helpers';
 
 const make = (over = {}) => Sim.create(field({ carrying: { rock: 3 }, ...over }));
-const guardAt = (x: number, z: number) => ({ points: [{ x, z, wait: 999 }, { x, z: z + 0.1, wait: 999 }] });
+const guardAt = (x: number, z: number) => ([{ x, z, wait: 999 }, { x, z: z + 0.1, wait: 999 }]);
 
 function collect(sim: Sim) {
   const all: SimEvent[] = [];
