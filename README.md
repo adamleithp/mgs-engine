@@ -34,6 +34,16 @@ The simulation steps at a fixed 60 times a second. Every input device becomes th
 
 `CONTROLS` in `src/app/hud.ts` is the list shown in the menu; `src/app/input.ts` turns keyboard, mouse, gamepad and touch into commands. While a throw is being aimed, any button that isn't movement cancels it and does nothing else.
 
+## Cover
+
+Push into a wall to press against it. `stepCover` in `src/engine/player.ts` slides along it and stops at an open edge, where `edgeDirection` tells the camera which way to slide out. Let go and push again to step round the corner. Throwing keeps you in cover: `stepCoverThrow` rises over a low wall, steps out at a corner, or takes half a pace back from a tall wall, then returns.
+
+`src/render/cameraRig.ts` moves the camera's centre clear of the wall, then spends whatever the wall blocks on gliding along it. `tests/camera.test.ts` pans all the way round low and tall walls and at their ends.
+
+## The valley
+
+`src/game/valley.ts` has one function per area (`buildWoodland`, `buildMeadow`, `buildStream`, `buildRocks`, `buildStation`, `buildEast`), and `growThings` scatters greenery. A new `look` needs a mesh in `src/render/props.ts`, which bakes everything into a few meshes per area. Hollow logs and drains are `pipe` solids; `tests/valley.test.ts` crawls through every one both ways.
+
 ## Throwing and the sense view
 
 - **Items:** `ITEMS` in `src/engine/items.ts` sets speed, noise radius, bounce and whether it shatters. `CARRY_LIMIT` is per kind. Where they lie is `pickups` in `src/game/valley.ts`.

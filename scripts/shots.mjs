@@ -33,6 +33,34 @@ const SCENES = {
   picking: { x: 0, z: 0, yaw: 3.0, cam: 1.2, run: [[0.3, {}], [0.25, { interact: true }]], beside: 'brick' },
   sense: { x: 1, z: -20, yaw: 3.0, run: [[1.5, {}]], sense: true },
   throw2: { x: 6, z: 12, yaw: 2.6, cam: 1.2, run: [[0.8, { aim: true }], [0.34, {}]], give: { brick: 2 }, item: 'brick' },
+  coverlow: { x: 3, z: 17, yaw: 3.14, cam: 2.4, run: [[1.2, { moveY: 1 }], [0.8, {}]] },
+  coverlow2: { x: 3, z: 17, yaw: 3.14, cam: 0, run: [[1.2, { moveY: 1 }], [0.8, {}]] },
+  covercrawl: { x: 3, z: 17, yaw: 3.14, cam: 1.2, run: [[1.2, { moveY: 1 }], [0.7, { moveX: 1 }]] },
+  coverhigh: { x: -8, z: -18.4, yaw: 3.14, cam: 2.2, run: [[1.2, { moveY: 1 }], [0.8, {}]] },
+  coverhigh2: { x: -8, z: -18.4, yaw: 3.14, cam: 3.1, run: [[1.2, { moveY: 1 }], [0.8, {}]] },
+  covercrouch: { x: -8, z: -18.4, yaw: 3.14, cam: 2.2, run: [[1.2, { moveY: 1 }], [0.8, { crouch: true }]] },
+  edgelow: { x: 3, z: 17, yaw: 3.14, cam: 0.2, run: [[1.2, { moveY: 1 }], [3.5, { moveX: 1 }], [0.6, {}]] },
+  edgehigh: { x: -7, z: -18.4, yaw: 3.14, cam: 0.2, run: [[1.2, { moveY: 1 }], [5, { moveX: 1 }], [0.6, {}]] },
+  throwover: { x: 3, z: 17, yaw: 3.14, cam: 0, run: [[1.2, { moveY: 1 }], [0.8, { aim: true }]] },
+  throwover2: { x: 3, z: 17, yaw: 3.14, cam: 1.2, run: [[1.2, { moveY: 1 }], [0.8, { aim: true, turn: 0 }]] },
+  throwround: { x: -7, z: -18.4, yaw: 3.14, cam: 0, run: [[1.2, { moveY: 1 }], [5, { moveX: 1 }], [0.8, { aim: true }]] },
+  throwwall: { x: -8, z: -18.4, yaw: 3.14, cam: 1.0, run: [[1.2, { moveY: 1 }], [0.8, { aim: true }]] },
+  coverfront: { x: -8, z: -18.4, yaw: 3.14, cam: 0.5, run: [[1.2, { moveY: 1 }], [0.8, {}]] },
+  coverfrontlow: { x: -8, z: -18.4, yaw: 3.14, cam: -0.7, run: [[1.2, { moveY: 1 }], [0.8, { crouch: true }]] },
+  logend: { x: 11.6, z: 37.8, yaw: -1.07, cam: 0.1, run: [[1.4, { prone: true }]] },
+  loginside: { x: 11.6, z: 37.8, yaw: -1.07, cam: 0, run: [[1.2, { prone: true }], [5.5, { moveY: 1 }]] },
+  wood: { x: -2, z: 44, yaw: 2.9, run: [[0.5, {}]] },
+  woodhut: { x: -19, z: 37, yaw: -2.4, run: [[0.5, {}]] },
+  meadow: { x: 13, z: 25, yaw: 3.3, run: [[0.5, {}]] },
+  croft: { x: -15.5, z: 19, yaw: -1.9, run: [[0.5, {}]] },
+  bridge: { x: 2.5, z: 8.5, yaw: -2.6, run: [[0.5, {}]] },
+  drain: { x: 24.5, z: 5, yaw: -2.4, run: [[0.5, {}]] },
+  rocks: { x: -26, z: -18, yaw: -1.5, run: [[0.5, {}]] },
+  station: { x: -1, z: -19, yaw: 3.4, run: [[0.5, {}]] },
+  station2: { x: -10, z: -26.5, yaw: -1.2, run: [[0.5, {}]] },
+  station3: { x: 2, z: -46, yaw: 1.9, run: [[0.5, {}]] },
+  east: { x: 27, z: -33, yaw: 2.2, run: [[0.5, {}]] },
+  east2: { x: 28, z: -4, yaw: 2.4, run: [[0.5, {}]] },
   yard: { x: 1, z: -24, yaw: 3.0, run: [[0.4, { crouch: true }]], wear: 'slab' },
   wardrobe: { x: -30, z: -14, yaw: 2.4, run: [[0.6, { crouch: true }]], wear: 'scree', dress: true },
   guard: { x: 0, z: -1, yaw: 3.0, run: [[0.6, { crouch: true }]], guardAhead: 3 },
@@ -55,7 +83,7 @@ await page.waitForFunction(() => window.understory, null, { timeout: 90000 });
 await page.evaluate(() => window.understory.hold());
 console.log('loaded in', Date.now() - t0, 'ms');
 for (const name of names.length ? names : Object.keys(SCENES)) {
-  const s = SCENES[name];
+  const s = SCENES[name] && { ...SCENES[name], name };
   if (s) {
     if (await page.evaluate(() => !document.querySelector('#menu').hidden)) await page.evaluate(() => document.querySelector('#start').click());
     await page.evaluate((s) => {
@@ -64,6 +92,7 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
       g.setDressing(false);
       sim.reset();
       sim.player.place(s.x, s.z, s.yaw);
+      if (s.quiet !== false) for (const a of sim.guards) if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 30 && /cover|edge|throw/.test(s.name)) a.pos.z = -48;
       if (s.guardAhead) {
         const a = sim.guards[0];
         a.pos.x = s.x + Math.sin(s.yaw) * s.guardAhead - 0.8;

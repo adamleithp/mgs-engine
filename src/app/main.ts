@@ -137,7 +137,9 @@ async function boot() {
 
   // ------------------------------------------------------------ frame
 
-  const floor = (x: number, y: number, z: number) => sim.physics.ground(x, y, z, 1.4)?.y ?? null;
+  /** Floor under a foot. Nothing if a wall stands between the body and there: its top is no foothold. */
+  const floor = (x: number, y: number, z: number, from: Vec3) =>
+    sim.physics.blocked({ x: from.x, y, z: from.z }, { x, y, z }) ? null : (sim.physics.ground(x, y, z, 1.4)?.y ?? null);
   const previous = { player: { ...sim.player.pos }, guards: sim.guards.map((g) => ({ ...g.pos })) };
   const blend = (a: Vec3, b: Vec3, t: number): Vec3 =>
     Math.hypot(a.x - b.x, a.z - b.z) > 1 ? b : { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) };
@@ -220,7 +222,7 @@ async function boot() {
         lookPitch: clamp(rig.pitch * 0.7 - 0.05, -0.5, 0.45),
         landing: p.landing,
         air: p.mode === 'air',
-        cover: p.mode === 'cover',
+        cover: p.pressed,
         dive: p.mode === 'dive' ? p.modeTime : undefined,
         aiming: sim.throwing.busy,
         sinceThrow: sim.throwing.sinceThrow,
@@ -255,7 +257,12 @@ async function boot() {
 
     rig.zoom = input.zooming && running;
     rig.aiming = sim.throwing.busy;
-    rig.update({ pos: at, lowness: p.lowness, speed: p.speed, peek: p.coverEdge * rigSide(p.facing) }, sim.physics, dt);
+    const covered = p.mode === 'cover';
+    rig.update(
+      { pos: at, lowness: p.lowness, speed: p.speed, cover: covered ? { normal: p.coverNormal, top: p.coverLow ? p.coverTop : null } : null, edge: p.edgeDirection },
+      sim.physics,
+      dt,
+    );
     scout.setNear(rig.camera.position.distanceTo(new THREE.Vector3(at.x, at.y + p.height * 0.75, at.z)));
     stage.update(new THREE.Vector3(at.x, at.y, at.z), rig.camera.position, worldTime);
     throwView.update(sim, rig.yaw, rig.pitch, rig.camera.position, worldTime, dt);
@@ -268,9 +275,6 @@ async function boot() {
     renderer.toneMappingExposure = EXPOSURE - peril * 0.1;
     senseView.render(renderer, stage.scene, rig.camera, sensed);
   }
-
-  /** Cover edges are body-left/right; with your back to the wall the camera sees them mirrored. */
-  const rigSide = (facing: number) => (Math.cos(angleDelta(facing, rig.yaw)) < 0 ? -1 : 1);
 
   const resize = () => {
     renderer.setPixelRatio(quality);

@@ -70,6 +70,8 @@ export class PoseSolver {
   private readonly stand = keys();
   private readonly crouch = keys();
   private readonly prone = keys();
+  private readonly wallStand = keys();
+  private readonly wallCrouch = keys();
   private readonly mix = keys();
   private readonly footLift = [0, 0];
   private pelvisDrop = 0;
@@ -95,7 +97,12 @@ export class PoseSolver {
     this.standKeys(i);
     this.crouchKeys(i);
     this.proneKeys(i);
-    this.blend([[this.stand, wStand], [this.crouch, wCrouch], [this.prone, wProne]]);
+    if (i.cover > 0) this.coverKeys(i);
+    const open = 1 - i.cover;
+    this.blend([
+      [this.stand, wStand * open], [this.crouch, wCrouch * open], [this.prone, wProne],
+      [this.wallStand, wStand * i.cover], [this.wallCrouch, wCrouch * i.cover],
+    ]);
     const m = this.mix;
 
     // Getting down or up passes through a low, hands-first shape instead of a straight slide.
@@ -139,16 +146,15 @@ export class PoseSolver {
     const k = this.stand;
     const run = smoothstep(2, 5.6, i.speed);
     const go = smoothstep(0.05, 0.7, i.speed);
-    const cover = i.cover;
     const cycle = 0.75 + 0.475 * i.speed;
     // Time on the ground shrinks as strides outgrow the legs. That is what keeps feet from skating.
     const duty = Math.min(lerp(0.6, 0.4, run), 1 / cycle);
-    const reach = ((cycle * duty) / 2) * go * (1 - 0.55 * cover);
+    const reach = ((cycle * duty) / 2) * go;
     const wave = i.gait * TAU;
     const breath = Math.sin(i.time * 1.7) * 0.004;
-    k.pelvis.set(0, 0.925 - 0.035 * go + breath + Math.cos(wave * 2 + 0.5) * lerp(0.014, 0.036, run) * go, -0.01 - cover * 0.03);
+    k.pelvis.set(0, 0.925 - 0.035 * go + breath + Math.cos(wave * 2 + 0.5) * lerp(0.014, 0.036, run) * go, -0.01);
     k.hips = lerp(0.03, 0.06, go) + run * 0.2;
-    k.chest = lerp(0.04, 0.1, go) + run * 0.3 - cover * 0.14;
+    k.chest = lerp(0.04, 0.1, go) + run * 0.3;
     k.head = lerp(0.02, 0.05, go);
     k.sway = Math.sin(wave) * lerp(0.1, 0.24, run) * go;
     SIDES.forEach((_, n) => {
@@ -164,7 +170,6 @@ export class PoseSolver {
       const hang = v(side * 0.265, 0.84 + breath, 0.05 + swing * 0.2);
       const pump = v(side * lerp(0.27, 0.2, clamp01(swing)), 1.1 + swing * 0.13, 0.17 + swing * 0.29);
       h.target.copy(hang).lerp(pump, run);
-      h.target.lerp(v(side * 0.3, 0.98, -0.08), cover * 0.85);
       h.pole.set(side * 0.35, -0.2, -1);
     });
   }
@@ -175,13 +180,12 @@ export class PoseSolver {
     const go = smoothstep(0.05, 0.6, i.speed);
     const cycle = 0.6 + 0.45 * i.speed;
     const duty = lerp(0.64, 0.46, fast);
-    const cover = i.cover;
-    const reach = Math.min(0.46, (cycle * duty) / 2) * go * (1 - 0.5 * cover);
+    const reach = Math.min(0.46, (cycle * duty) / 2) * go;
     const wave = i.gait * TAU;
     const breath = Math.sin(i.time * 1.5) * 0.005;
-    k.pelvis.set(0, lerp(0.44, 0.585, go) + breath + Math.cos(wave * 2 + 0.6) * 0.014 * go, lerp(-0.1, -0.13, go) + cover * 0.06);
-    k.hips = lerp(0.32, 0.52, go) - cover * 0.3;
-    k.chest = lerp(0.42, 0.78, go) - cover * 0.4;
+    k.pelvis.set(0, lerp(0.44, 0.585, go) + breath + Math.cos(wave * 2 + 0.6) * 0.014 * go, lerp(-0.1, -0.13, go));
+    k.hips = lerp(0.32, 0.52, go);
+    k.chest = lerp(0.42, 0.78, go);
     k.head = lerp(0.06, 0.02, go);
     k.sway = Math.sin(wave) * 0.12 * go;
     SIDES.forEach((_, n) => {
@@ -200,6 +204,44 @@ export class PoseSolver {
       h.target.copy(idle).lerp(v(side * 0.21, 0.62 + swing * 0.05, 0.36 + swing * 0.14), go);
       h.pole.set(side * 0.8, -0.35, -0.7);
     });
+  }
+
+  /**
+   * Back pressed to a wall. Everything stays in front of the shoulders: feet flat and a little forward,
+   * knees bent, palms feeling the wall. Moving is a side-step that closes and opens, never crossing.
+   */
+  private coverKeys(i: PoseInput) {
+    const go = smoothstep(0.05, 0.5, i.speed);
+    const way = Math.sign(i.travel.x) || 1;
+    const breath = Math.sin(i.time * 1.5) * 0.005;
+    const set = (k: Keys, low: boolean) => {
+      const bob = Math.sin(i.gait * TAU * 2) * 0.012 * go;
+      k.pelvis.set(way * 0.02 * go, (low ? 0.4 : 0.87) + breath + bob, low ? -0.07 : -0.1);
+      k.hips = low ? 0.02 : -0.03;
+      k.chest = low ? 0.12 : -0.02;
+      k.head = low ? 0.06 : 0.03;
+      k.sway = 0;
+      SIDES.forEach((_, n) => {
+        const side = n === 0 ? 1 : -1;
+        const s = this.stride(i.gait + (n === 0 ? 0 : 0.5), 0.6, 1, low ? 0.07 : 0.09);
+        const spread = low ? 0.2 : 0.17;
+        const f = k.feet[n];
+        f.target.set(side * spread + way * s.along * 0.13 * go, 0.09 + s.up * go, low ? (n === 0 ? 0.3 : 0.2) : n === 0 ? 0.13 : 0.06);
+        f.pitch = 0;
+        f.pole.set(side * (low ? 0.5 : 0.25), low ? 0.7 : 0.1, 1);
+        const h = k.hands[n];
+        if (low) {
+          // One hand on the wall beside the hip, the other resting on the knee.
+          h.target.set(side * (n === 0 ? 0.24 : 0.36), n === 0 ? 0.6 : 0.42, n === 0 ? 0.3 : -0.12 + 0.03 * go);
+          h.pole.set(side, -0.4, n === 0 ? -0.4 : 0.3);
+        } else {
+          h.target.set(side * 0.34, 0.88 + side * 0.02, -0.12);
+          h.pole.set(side * 0.8, -0.2, -0.5);
+        }
+      });
+    };
+    set(this.wallStand, false);
+    set(this.wallCrouch, true);
   }
 
   private proneKeys(i: PoseInput) {

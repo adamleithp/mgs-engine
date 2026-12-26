@@ -5,7 +5,7 @@ import { BIND, BONES, buildBody, GUARD, SCOUT } from './bodyMesh';
 import { fabricTexture } from './patterns';
 import { PoseSolver, type PoseInput } from './pose';
 
-type Floor = (x: number, fromY: number, z: number) => number | null;
+type Floor = (x: number, fromY: number, z: number, body: Vec3) => number | null;
 
 /** What a character looks like it is doing, in world terms. */
 export interface CharacterView {
@@ -172,7 +172,7 @@ vec3 cloth(sampler2D t) {
     const y = this.smoothY;
     const height = (x: number, z: number) => {
       const w = world(x, z);
-      const h = floor(w.x, y + 0.55, w.z);
+      const h = floor(w.x, y + 0.55, w.z, c.pos);
       return h === null ? 0 : h - y;
     };
 

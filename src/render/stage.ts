@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Level } from '../engine/level';
-import { createGrass, cullGrass, createTrees, plantUniforms } from './plants';
+import { createGrass, createUndergrowth, cullGrass, createTrees, plantUniforms } from './plants';
 import { createProps } from './props';
 import { createTerrain } from './terrain';
 
@@ -53,6 +53,7 @@ export class Stage {
   private readonly sunDir: THREE.Vector3;
   private readonly sun: THREE.DirectionalLight;
   private readonly grass: THREE.Group;
+  private readonly undergrowth: THREE.Group;
 
   constructor(level: Level) {
     this.sunDir = new THREE.Vector3(level.sun.x, level.sun.y, level.sun.z);
@@ -70,7 +71,8 @@ export class Stage {
     this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun, this.sun.target);
     this.grass = createGrass(level, this.plants);
-    this.scene.add(createTerrain(level), createProps(level), createTrees(level, this.plants), this.grass);
+    this.undergrowth = createUndergrowth(level, this.plants);
+    this.scene.add(createTerrain(level), createProps(level), createTrees(level, this.plants), this.grass, this.undergrowth);
   }
 
   /** Follow the action with the shadow map, moving in whole texels so edges do not crawl. */
@@ -85,5 +87,6 @@ export class Stage {
     this.plants.time.value = time;
     this.plants.eye.value.copy(eye);
     cullGrass(this.grass, eye);
+    cullGrass(this.undergrowth, eye);
   }
 }

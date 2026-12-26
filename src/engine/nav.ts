@@ -53,6 +53,7 @@ export class NavGrid {
     let hz: number;
     let hy: number;
     if (sh.type === 'box') [hx, hy, hz] = [sh.hx, sh.hy, sh.hz];
+    else if (sh.type === 'pipe') [hx, hy, hz] = [sh.halfLength, sh.radius, sh.radius];
     else if (sh.type === 'cylinder')
       [hx, hy, hz] = sh.axis === 'x' ? [sh.halfHeight, sh.radius, sh.radius] : [sh.radius, sh.halfHeight, sh.radius];
     else {

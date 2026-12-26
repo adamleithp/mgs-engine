@@ -105,7 +105,7 @@ export class Sim {
 
   concealmentInput(): ConcealmentInput {
     const p = this.player;
-    const inCover = p.mode === 'cover';
+    const inCover = p.pressed;
     return {
       uniform: this.uniform,
       surface: inCover ? p.coverSurface : p.surface,
@@ -162,7 +162,8 @@ export class Sim {
     this.time += TICK;
 
     cmd = this.throwing.handle(cmd, TICK);
-    this.player.aiming = this.throwing.busy;
+    // Finish the swing before the feet and shoulders go back to what they were doing.
+    this.player.aiming = this.throwing.busy || this.throwing.sinceThrow < 0.32;
     this.player.step(cmd, TICK);
     for (const e of this.player.events) {
       this.events.push(e);

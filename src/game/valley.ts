@@ -1,5 +1,5 @@
 import type { Surface } from '../engine/concealment';
-import type { Canopy, Level, Solid } from '../engine/level';
+import type { Canopy, Level, Plant, PlantKind, Solid } from '../engine/level';
 import { clamp01, createRng, fbm2, lerp, noise2, smoothstep, type Vec3 } from '../engine/math';
 
 /** Marrow Valley: wood in the south, meadow, stream bed, relay station in the north, rocks to the west. */
@@ -55,7 +55,8 @@ const STANDS: [number, number, number][] = [
   [27, -19, 4.5], [29, -31, 4.5], [27, -43, 4.5], [40, -14, 5], [42, -36, 6], [-20, 38, 4], [14, 38, 4], [-34, 26, 4],
 ];
 
-function foliage(x: number, z: number) {
+/** Density of the tall dry grass alone, which is also what gets drawn as grass. */
+export function tallGrass(x: number, z: number) {
   let d = 0;
   for (const [sx, sz, r] of STANDS) {
     const q = Math.hypot(x - sx, z - sz) + (noise2(x * 0.5, z * 0.5) - 0.5) * 3.4;
@@ -65,6 +66,46 @@ function foliage(x: number, z: number) {
   if (d === 0) return 0;
   const w = groundWeights(x, z);
   return d * smoothstep(0.35, 0.75, (w.grass ?? 0) + (w.leaves ?? 0));
+}
+
+/** Reeds along both banks of the stream, in broken stretches. */
+export function reeds(x: number, z: number) {
+  const off = Math.abs(z - streamZ(x) + (noise2(x * 0.4, z * 0.4) - 0.5));
+  const bank = smoothstep(1.7, 2.2, off) * (1 - smoothstep(3.1, 3.7, off));
+  return bank * smoothstep(0.5, 0.6, fbm2(x * 0.13 + 20, z * 0.07 + 4, 2)) * smoothstep(1.6, 3, Math.abs(x - BRIDGE_X));
+}
+const BRIDGE_X = -1.5;
+
+const plants: Plant[] = [];
+/** How wide each kind is at size 1, and how well it hides someone low inside it. */
+const COVERING: Record<PlantKind, { radius: number; hides: number }> = {
+  bramble: { radius: 1.15, hides: 1 },
+  gorse: { radius: 1, hides: 0.9 },
+  fern: { radius: 0.75, hides: 0.5 },
+  pine: { radius: 0.9, hides: 0.6 },
+};
+const HASH = 3;
+const thicket = new Map<string, Plant[]>();
+function plant(kind: PlantKind, x: number, z: number, size: number) {
+  const p = { kind, x, z, size };
+  plants.push(p);
+  const key = `${Math.floor(x / HASH)},${Math.floor(z / HASH)}`;
+  thicket.set(key, [...(thicket.get(key) ?? []), p]);
+}
+
+function foliage(x: number, z: number) {
+  let d = Math.max(tallGrass(x, z), reeds(x, z) * 0.85);
+  const i = Math.floor(x / HASH);
+  const j = Math.floor(z / HASH);
+  for (let a = i - 1; a <= i + 1 && d < 1; a++) {
+    for (let b = j - 1; b <= j + 1; b++) {
+      for (const p of thicket.get(`${a},${b}`) ?? []) {
+        const { radius, hides } = COVERING[p.kind];
+        d = Math.max(d, hides * (1 - smoothstep(radius * p.size * 0.75, radius * p.size * 1.15, Math.hypot(x - p.x, z - p.z))));
+      }
+    }
+  }
+  return d;
 }
 
 const solids: Solid[] = [];
@@ -129,6 +170,38 @@ function log(x: number, z: number, length: number, r: number, yaw: number) {
   });
 }
 
+/** Something hollow to crawl through: a rotten trunk, a drain. Bedded so the ground is its floor. */
+function pipe(look: 'hollowlog' | 'drain', x: number, z: number, length: number, yaw: number) {
+  const drain = look === 'drain';
+  const radius = drain ? 0.78 : 0.8;
+  // Rest it on the highest ground along its length, or the floor would rise into the crawl space.
+  let floor = -Infinity;
+  for (let a = -length / 2; a <= length / 2; a += 0.5) floor = Math.max(floor, height(x + Math.cos(yaw) * a, z - Math.sin(yaw) * a));
+  solids.push({
+    look,
+    surface: drain ? 'concrete' : 'leaves',
+    pos: { x, y: floor + 0.3, z },
+    yaw,
+    shape: { type: 'pipe', halfLength: length / 2, radius, thickness: drain ? 0.11 : 0.13 },
+  });
+}
+
+/** Upright cylinder: stump, barrel, post. */
+function drum(look: string, surf: Surface, x: number, z: number, radius: number, h: number, sink = 0.15) {
+  solids.push({
+    look,
+    surface: surf,
+    pos: { x, y: height(x, z) + (h - sink) / 2, z },
+    yaw: x * 3.1 + z,
+    shape: { type: 'cylinder', halfHeight: (h + sink) / 2, radius, axis: 'y' },
+  });
+}
+
+/** Cylinder on its side: bale, cable reel. */
+function roller(look: string, surf: Surface, x: number, z: number, radius: number, width: number, yaw: number) {
+  solids.push({ look, surface: surf, pos: { x, y: height(x, z) + radius * 0.94, z }, yaw, shape: { type: 'cylinder', halfHeight: width / 2, radius, axis: 'x' } });
+}
+
 function buildStation() {
   const T = 0.35;
   const H = 2.5;
@@ -173,6 +246,30 @@ function buildStation() {
   for (const [x, z, w, yaw] of [
     [-3.8, -17.2, 3, 0.15], [2.4, -17.4, 3, -0.15], [8, -26, 3.4, 0.05], [-1.5, -36, 3.6, 0], [17, -49, 2.6, 1.4],
   ]) box('sandbags', 'gravel', x, z, w, 0.88, 0.7, { yaw, sink: 0.25 });
+
+  // Working clutter: things to slip between on the way across the yard.
+  const barrier = (x: number, z: number, yaw: number) => box('barrier', 'concrete', x, z, 2.4, 0.95, 0.5, { yaw, sink: 0.1 });
+  barrier(-7.6, -16.2, 0.25);
+  barrier(6.2, -15, -0.3);
+  barrier(-9.2, -28.4, 1.5);
+  barrier(1.2, -28.2, 0.1);
+  barrier(7.4, -33.9, 0.05);
+  barrier(-9.4, -40.6, 0.2);
+  barrier(16.6, -40.2, 1.45);
+  for (const [x, z] of [
+    [-5.9, -21.2], [-6.6, -21.5], [-6.1, -22], [12.8, -23.8], [12.2, -24.4], [15, -34.4], [15.6, -34.1], [3.1, -44.6], [2.5, -45.1],
+    [-16.6, -34.6], [-17.2, -34.1], [-18.6, -47.9], [17.9, -37.2],
+  ]) drum('barrel', 'metal', x, z, 0.31, 0.92, 0);
+  roller('reel', 'metal', -18, -30.2, 0.62, 0.7, 0.5);
+  roller('reel', 'metal', 7, -46.2, 0.62, 0.7, 1.7);
+  for (const [x, z, h, yaw] of [[-7.2, -36.6, 0.55, 0.2], [18.1, -23, 0.85, 0.1], [-2.4, -30.6, 0.55, 0.7]]) box('pallets', 'leaves', x, z, 1.25, h, 1.05, { yaw });
+  box('generator', 'metal', 5.2, -42.4, 1, 1.15, 1.7);
+  box('truck', 'metal', -15, -24, 5.6, 1.5, 2.2, { raise: 0.78, yaw: 0.04 });
+  pipe('drain', 10, -47.6, 4.6, 0.06);
+  // Lean-to in the back corner.
+  box('awning', 'metal', -16.8, -51.2, 4.4, 0.12, 3.2, { raise: 2.25 });
+  for (const x of [-18.7, -14.9]) box('post', 'metal', x, -49.8, 0.12, 2.3, 0.12);
+  for (const [x, z] of [[-6.5, -20.8], [18.6, -32.6], [-19, -43.2], [3, -53]]) drum('lamppost', 'metal', x, z, 0.07, 4.6);
 }
 
 function buildWilds() {
@@ -195,6 +292,12 @@ function buildWilds() {
   log(24, 36, 5, 0.33, 1.2);
   log(-4, 0.8, 7, 0.36, 1.35);
 
+  buildWoodland();
+  buildMeadow();
+  buildStream();
+  buildRocks();
+  buildEast();
+
   // Trees by rejection: thick in the wood, thinning out toward the meadow, none on the path or yard.
   const rnd = createRng(91);
   const placed: { x: number; z: number }[] = [];
@@ -214,6 +317,136 @@ function buildWilds() {
     placed.push({ x, z });
     tree(x, z, 0.85 + rnd() * 0.5);
   }
+  growThings();
+}
+
+/** Old forestry in the south: rotten trunks, cut wood, a foresters' hut that lost its roof. */
+function buildWoodland() {
+  pipe('hollowlog', 7.6, 40, 5.4, 0.5);
+  pipe('hollowlog', -12.5, 33.4, 5.8, 1.9);
+  pipe('hollowlog', 19.5, 31, 5, -0.4);
+  pipe('hollowlog', -26.5, 46, 5.4, 2);
+  box('woodpile', 'leaves', -4.6, 35.8, 3, 1.05, 0.95, { yaw: 0.2 });
+  box('woodpile', 'leaves', 13.6, 44.5, 2.6, 0.95, 0.95, { yaw: -0.6 });
+  box('woodpile', 'leaves', 28.5, 30, 3, 1.05, 0.95, { yaw: 1.2 });
+  for (const [x, z, r] of [
+    [5.6, 45.6, 0.36], [-3.4, 41.6, 0.42], [10.4, 35.4, 0.34], [-8.2, 36.4, 0.45], [16.4, 40.6, 0.38], [-17.4, 41.4, 0.4], [1.4, 30.4, 0.36], [22.4, 33.8, 0.42], [-24, 44, 0.4],
+  ]) drum('stump', 'leaves', x, z, r, 0.5);
+  const timber = (x: number, z: number, w: number, h: number, d: number) => box('timber', 'leaves', x, z, w, h, d, { sink: 0.6 });
+  timber(-24, 29.4, 5.4, 2.2, 0.24);
+  timber(-26.6, 31.6, 0.24, 2.2, 4.2);
+  timber(-21.4, 32.4, 0.24, 1.1, 2.6);
+  timber(-25.4, 33.6, 2.2, 1.7, 0.24);
+  box('woodpile', 'leaves', -25.4, 30.2, 2, 0.8, 0.8);
+  rock(9.4, 48.6, 1.1, 610, 0.7);
+  rock(-6, 45.6, 0.9, 611, 0.8);
+  rock(14.6, 34.4, 1, 612, 0.7);
+  rock(-19.8, 35.6, 1.2, 613, 0.75);
+}
+
+/** Small farms gave up on the meadow: a roofless croft, bales, a well, wattle fences. */
+function buildMeadow() {
+  const stone = (x: number, z: number, w: number, h: number, d: number, yaw = 0) => box('fieldwall', 'rock', x, z, w, h, d, { yaw, sink: 0.8 });
+  // Croft, with a door to the east and one gable fallen in.
+  stone(-24, 18.6, 7, 2.1, 0.55);
+  stone(-27.3, 15.6, 0.55, 2.1, 5.5);
+  stone(-25.4, 12.8, 4.3, 0.95, 0.55);
+  stone(-20.7, 17.3, 0.55, 2.1, 2.2);
+  stone(-20.7, 13.6, 0.55, 1, 1.9);
+  rock(-22.2, 12.5, 0.6, 620, 0.7);
+  drum('well', 'rock', 12.6, 20.6, 0.78, 0.85, 0.5);
+  for (const [x, z, yaw] of [[9, 12.6, 0.4], [10.6, 13.1, 1.7], [25.4, 14.4, 0.2], [32.6, 20.4, 1.1], [-3.2, 21.6, 2.2], [-16.6, 14.4, 0.7]])
+    roller('bale', 'grass', x, z, 0.68, 1.25, yaw);
+  box('cart', 'leaves', 29.4, 17.4, 3, 0.62, 1.5, { raise: 0.5, yaw: 0.5 });
+  const wattle = (x: number, z: number, w: number, yaw: number) => box('wattle', 'grass', x, z, w, 0.98, 0.14, { yaw, sink: 0.4 });
+  wattle(-14, 24.6, 4.6, 0.12);
+  wattle(-9, 23.7, 4, 0.24);
+  wattle(35, 12.4, 5, -0.4);
+  wattle(16.4, 7, 3.6, 0.5);
+  wattle(-13.4, 5.6, 4, -0.25);
+  stone(31.6, 7.6, 5, 0.95, 0.6, 0.3);
+}
+
+function buildStream() {
+  // A plank bridge on the path, with room underneath.
+  const z = streamZ(BRIDGE_X);
+  const deck = Math.max(height(BRIDGE_X, z - 4), height(BRIDGE_X, z + 4)) + 0.04;
+  solids.push({ look: 'bridge', surface: 'leaves', pos: { x: BRIDGE_X, y: deck, z }, yaw: 0, shape: { type: 'box', hx: 1, hy: 0.08, hz: 4 } });
+  // Drain sections somebody never came back for.
+  pipe('drain', 21, streamZ(21) + 0.2, 3.4, 0.35);
+  pipe('drain', -17.5, streamZ(-17.5) - 0.2, 3.4, -0.1);
+  log(11.5, streamZ(11.5) + 1.6, 3.4, 0.24, 0.5);
+  log(-27.5, streamZ(-27.5) + 1.2, 3, 0.22, -0.9);
+  [[15.4, 0.5, 0.5], [16.6, -1.2, 0.4], [-9.6, 1.1, 0.55], [-10.6, -0.8, 0.4], [5.6, -1.8, 0.45], [27.4, 1.4, 0.6], [33.4, -1.2, 0.5], [-22.4, 0.6, 0.55]].forEach(([x, dz, r], i) =>
+    rock(x, streamZ(x) + dz, r, 640 + i, 0.6),
+  );
+}
+
+/** Quarry side: more broken stone at every size, and dead trunks. */
+function buildRocks() {
+  const more: [number, number, number, number][] = [
+    [-34.5, 4.4, 1, 0.7], [-28.6, -1.6, 0.8, 0.6], [-33.4, -8.4, 1.1, 0.9], [-41.6, -8, 1.3, 0.7], [-34.4, -15.6, 1.2, 1.1], [-28.2, -15.4, 0.8, 0.7], [-41.4, -17, 1.5, 0.8],
+    [-32.4, -23, 1, 0.7], [-40.4, -29.4, 1.6, 0.9], [-32, -37.6, 1.2, 0.7], [-37.4, -40.4, 1.4, 1], [-26, -38.6, 0.9, 0.7], [-46.6, 2.6, 1.8, 0.9], [-47, -13, 2, 1], [-26.8, 6.4, 0.7, 0.6], [-25.4, -26.4, 1, 0.8],
+  ];
+  more.forEach(([x, z, r, k], i) => rock(x, z, r, 660 + i, k));
+  const slab = (x: number, z: number, w: number, yaw: number) => box('fieldwall', 'rock', x, z, w, 0.95, 0.8, { yaw, sink: 1 });
+  slab(-28.4, -9.4, 3.4, 1.2);
+  slab(-34, -32.4, 4, 0.3);
+  slab(-39.6, 5.4, 3.6, -0.5);
+  pipe('hollowlog', -30.5, -26, 4.6, 2);
+  for (const [x, z] of [[-33, -3], [-39.4, -23.6], [-29.4, -40.6], [-43.6, -30], [-37.8, 13.4]]) drum('snag', 'leaves', x, z, 0.17, 4.4, 0.6);
+}
+
+/** The unwatched-looking way in: scrub, wreckage and a dump along the station's east wall. */
+function buildEast() {
+  box('truck', 'metal', 33.4, -11.6, 5.6, 1.5, 2.2, { raise: 0.78, yaw: 0.7 });
+  pipe('drain', 32.6, -37.6, 4.4, 1.35);
+  pipe('drain', 34.7, -37.2, 3.4, 1.35);
+  const stone = (x: number, z: number, w: number, h: number, yaw: number) => box('fieldwall', 'rock', x, z, w, h, 0.6, { yaw, sink: 0.8 });
+  stone(31.4, -27.6, 5, 0.95, 1.45);
+  stone(36.6, -19.6, 5, 1.6, 0.35);
+  stone(37.6, -41, 4.4, 0.95, 1.2);
+  for (const [x, z, h, yaw] of [[29.4, -48.6, 0.95, 0.3], [30.6, -48.9, 0.95, 0.1], [30, -47.4, 1.6, 0.6], [35.4, -8.4, 0.95, 0.9]]) box('crate', 'metal', x, z, 1.15, h, 1.15, { yaw });
+  for (const [x, z] of [[31.8, -46.9], [32.3, -47.6], [30.2, -13.4], [29.7, -12.8], [36.2, -34.6]]) drum('barrel', 'metal', x, z, 0.31, 0.92, 0);
+  roller('reel', 'metal', 35.6, -45, 0.62, 0.7, 0.9);
+  roller('bale', 'grass', 29.6, -6.6, 0.68, 1.25, 0.4);
+}
+
+/** Scatter greenery that suits each area, clear of solid things, the patrols' feet and the way in. */
+function growThings() {
+  const r = createRng(404);
+  const reachOf = (s: Solid) => {
+    const h = s.shape;
+    if (h.type === 'box') return Math.min(h.hx, h.hz) + 0.2;
+    if (h.type === 'hull') return Math.abs(h.points[1]) * 0.9;
+    return h.type === 'pipe' ? h.halfLength + 0.4 : h.radius + 0.25;
+  };
+  const clear = (x: number, z: number, gap: number) =>
+    solids.every((s) => Math.hypot(s.pos.x - x, s.pos.z - z) > reachOf(s) + gap) && Math.hypot(x - SPAWN.x, z - SPAWN.z) > 2.5 && inYard(x, z, 0.8) === 0;
+  const grow = (kind: PlantKind, count: number, gap: number, size: () => number, odds: (x: number, z: number) => number) => {
+    let left = count;
+    for (let i = 0; i < count * 60 && left > 0; i++) {
+      const x = (r() * 2 - 1) * 60;
+      const z = (r() * 2 - 1) * 60;
+      const k = size();
+      if (r() > odds(x, z) || !clear(x, z, gap)) continue;
+      if (plants.some((p) => Math.hypot(p.x - x, p.z - z) < (kind === 'fern' ? 0.7 : 1.6))) continue;
+      plant(kind, x, z, k);
+      left--;
+    }
+  };
+  // Growth comes in patches, not an even sprinkle.
+  const patch = (x: number, z: number, seed: number) => smoothstep(0.5, 0.68, fbm2(x * 0.09 + seed, z * 0.09 + seed, 2));
+  grow('bramble', 130, 0.2, () => 0.75 + r() * 0.5, (x, z) => {
+    const w = groundWeights(x, z);
+    return ((w.leaves ?? 0) * 0.9 + (w.grass ?? 0) * 0.5) * patch(x, z, 11);
+  });
+  grow('gorse', 80, 0.1, () => 0.65 + r() * 0.55, (x, z) => {
+    const w = groundWeights(x, z);
+    return ((w.rock ?? 0) + (w.grass ?? 0) * (x > 24 ? 0.7 : 0.08)) * (0.15 + patch(x, z, 31));
+  });
+  grow('fern', 420, 0, () => 0.7 + r() * 0.6, (x, z) => (groundWeights(x, z).leaves ?? 0) * (0.08 + patch(x, z, 51)));
+  grow('pine', 46, 0.5, () => 0.7 + r() * 0.6, (x, z) => ((groundWeights(x, z).leaves ?? 0) * 0.5 + smoothstep(44, 54, Math.max(Math.abs(x), Math.abs(z)))) * 0.6);
 }
 
 const SPAWN = { x: 2, z: 47, yaw: Math.PI };
@@ -230,6 +463,7 @@ export const valley: Level = {
   foliage,
   solids,
   canopies,
+  plants,
   sun: SUN,
   spawn: SPAWN,
   goal: { x: -1.5, z: -48.4, radius: 2 },

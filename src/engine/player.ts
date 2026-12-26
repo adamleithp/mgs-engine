@@ -83,6 +83,10 @@ export const TUNING = {
   proneProbe: 0.19,
   coverEnterTime: 0.16,
   coverSpeed: 0.6,
+  /** Half a step out from cover to get the throwing arm clear, and how fast. */
+  coverStepOut: 0.55,
+  coverStepBack: 0.45,
+  coverStepSpeed: 2.6,
   diveSpeed: 7,
   /** Upward push of the leap. */
   diveLift: 4.1,
@@ -140,7 +144,9 @@ export class Player {
   readonly coverNormal: Vec3 = vec3();
   coverSurface: Surface = 'concrete';
   coverLow = false;
-  /** -1, 0 or 1: standing at an open edge of the wall, on that side of the body. */
+  /** Height of the top of a low wall. */
+  coverTop = 0;
+  /** -1, 0 or 1: at an open edge of the wall, on that side of the body. Stays set until you move off it. */
   coverEdge = 0;
   rollSide = 0;
   traverse: Traverse | null = null;
@@ -160,6 +166,9 @@ export class Player {
   private stepCarry = 0;
   private coverPush = 0;
   private coverEdgePush = 0;
+  private coverEdgeReady = false;
+  /** Where to return to after stepping out of cover to throw. */
+  private coverHome: { at: Vec3; back: number } | null = null;
   private coverCooldown = 0;
 
   constructor(physics: Physics) {
@@ -192,6 +201,8 @@ export class Player {
     this.coverPush = this.coverCooldown = this.coverEdgePush = 0;
     this.reversing = false;
     this.aiming = false;
+    this.coverEdge = 0;
+    this.coverHome = null;
     this.setMode('ground');
   }
 
@@ -205,13 +216,13 @@ export class Player {
     else if (this.mode === 'dive') this.stepDive(dt);
     else if (this.mode === 'roll') this.stepRoll(dt);
     else {
-      if (this.aiming && this.mode === 'cover') this.leaveCover();
       this.handlePresses(cmd);
       if (this.mode === 'cover') this.stepCover(cmd, dt);
       else if (this.mode === 'ground' || this.mode === 'air') this.stepFree(cmd, dt);
     }
 
-    const target = STANCE_LOWNESS[this.stance];
+    // Behind a low wall, come up just far enough to throw over it.
+    const target = STANCE_LOWNESS[this.stance] - (this.throwingOver ? 0.4 : 0);
     const time = this.lowness + Math.sign(target - this.lowness) * 1e-3 > 1 ? TUNING.crouchProneTime : TUNING.standCrouchTime;
     this.lowness = approach(this.lowness, target, dt / time);
     this.stillFor = this.speed < 0.08 && this.mode !== 'air' ? this.stillFor + dt : 0;
@@ -546,10 +557,15 @@ export class Player {
 
     this.coverPush = 0;
     this.coverEdgePush = 0;
+    this.coverEdge = 0;
+    this.coverHome = null;
     Object.assign(this.coverNormal, { x: hit.normal.x / flat, y: 0, z: hit.normal.z / flat });
     this.coverSurface = hit.surface ?? this.surface;
     this.coverLow = !this.probeWall(-this.coverNormal.x, -this.coverNormal.z, 1.45, 0.5);
     if (this.coverLow && this.stance === 'stand') this.stance = 'crouch';
+    const reach = TUNING.radius + 0.3;
+    const top = this.physics.ground(this.pos.x - this.coverNormal.x * reach, this.pos.y + 1.6, this.pos.z - this.coverNormal.z * reach, 1.6);
+    this.coverTop = top?.y ?? this.pos.y;
     this.vel.x = this.vel.z = 0;
     this.setMode('cover');
   }
@@ -558,9 +574,33 @@ export class Player {
     this.setMode('ground');
     this.coverCooldown = 0.35;
     this.coverEdge = 0;
+    this.coverHome = null;
+  }
+
+  /** Pressed to a wall with nothing going on, as opposed to turned away from it to throw. */
+  get pressed() {
+    return this.mode === 'cover' && !this.aiming && !this.coverHome;
+  }
+
+  /** Unit vector along the wall toward the open edge, or null away from one. */
+  get edgeDirection() {
+    if (this.mode !== 'cover' || !this.coverEdge) return null;
+    return { x: -this.coverNormal.z * this.coverEdge, z: this.coverNormal.x * this.coverEdge };
+  }
+
+  private get throwingOver() {
+    return (
+      this.aiming && this.mode === 'cover' && this.coverLow && this.stance === 'crouch' && this.aimIntoWall(this.facing) > 0.1 &&
+      this.physics.bodyClear(this.pos, TUNING.height.stand, TUNING.radius)
+    );
+  }
+
+  private aimIntoWall(yaw: number) {
+    return -(Math.sin(yaw) * this.coverNormal.x + Math.cos(yaw) * this.coverNormal.z);
   }
 
   private stepCover(cmd: Command, dt: number) {
+    if (this.aiming) return this.stepCoverThrow(cmd, dt);
     const w = this.wish(cmd);
     const n = this.coverNormal;
     const away = w.x * n.x + w.z * n.z;
@@ -568,37 +608,84 @@ export class Player {
       this.leaveCover();
       return this.stepFree(cmd, dt);
     }
+    this.facing = turnToward(this.facing, yawOf(n.x, n.z), 11 * dt);
+    if (this.coverHome) {
+      this.coverHome.back += dt;
+      if (this.coverHome.back < 0.7 && !this.glideTo(this.coverHome.at, dt)) return;
+      this.coverHome = null;
+    }
     // Body right when its back is against the wall.
     const tx = -n.z;
     const tz = n.x;
     let along = w.mag > 0 ? w.x * tx + w.z * tz : 0;
     if (Math.abs(along) < 0.3) along = 0;
 
-    this.coverEdge = 0;
     const side = Math.sign(along);
-    if (side !== 0 && !this.wallBeside(side)) {
-      this.coverEdge = side;
-      along = 0;
-      this.coverEdgePush += dt;
-      // Keep pushing past the corner and you step out.
-      if (this.coverEdgePush > 0.45) return this.leaveCover();
-    } else this.coverEdgePush = 0;
+    if (side !== 0) {
+      const wasThere = this.coverEdge === side;
+      this.coverEdge = this.wallBeside(side) ? 0 : side;
+      if (!wasThere) this.coverEdgeReady = false;
+    } else if (this.coverEdge) {
+      this.coverEdgeReady = true;
+      if (this.wallBeside(this.coverEdge)) this.coverEdge = 0;
+    }
+    this.coverEdgePush = side !== 0 && this.coverEdge === side && this.coverEdgeReady ? this.coverEdgePush + dt : 0;
+    // Holding on at the corner only looks round it. Let go and push again to step out.
+    if (this.coverEdgePush > 0.3) return this.leaveCover();
+    if (this.coverEdge === side) along = 0;
 
     const base = cmd.slow ? TUNING.slowSpeed : TUNING.normalSpeed;
     const speed = Math.min(1.7, byLowness(this.lowness, base) * TUNING.coverSpeed) * along;
     const rate = TUNING.accel[0] * dt;
     this.vel.x = approach(this.vel.x, tx * speed, rate);
     this.vel.z = approach(this.vel.z, tz * speed, rate);
-    this.facing = turnToward(this.facing, yawOf(n.x, n.z), 11 * dt);
     this.integrate(dt);
-    if (this.mode === 'cover' && !this.probeWall(-n.x, -n.z, 0.75, 0.35)) this.leaveCover();
+    if (this.mode === 'cover' && !this.probeWall(-n.x, -n.z, this.coverProbe, 0.35)) this.leaveCover();
+  }
+
+  /** Height to feel for the wall at. A level-topped wall on a slope gets shorter as you climb beside it. */
+  private get coverProbe() {
+    return this.coverLow ? clamp(this.coverTop - this.pos.y - 0.12, 0.4, 0.75) : 0.75;
+  }
+
+  /**
+   * Throw without leaving the wall: over the top of a low one, round the corner of a tall one, or from half
+   * a pace back when there is no corner. The body returns to where it was afterwards.
+   */
+  private stepCoverThrow(cmd: Command, dt: number) {
+    this.coverHome ??= { at: { ...this.pos }, back: 0 };
+    this.coverHome.back = 0;
+    const n = this.coverNormal;
+    const { at } = this.coverHome;
+    this.facing = turnToward(this.facing, cmd.yaw, 13 * dt);
+    let out = 0;
+    let off = 0;
+    if (!this.coverLow && this.aimIntoWall(cmd.yaw) > 0.1) {
+      const edge = this.edgeDirection;
+      // The right arm throws, so a left-hand corner needs a longer step.
+      if (edge) out = TUNING.coverStepOut + (edge.x * -Math.cos(cmd.yaw) + edge.z * Math.sin(cmd.yaw) > 0 ? 0 : 0.3);
+      else off = TUNING.coverStepBack;
+    }
+    this.glideTo({ x: at.x - n.z * this.coverEdge * out + n.x * off, y: at.y, z: at.z + n.x * this.coverEdge * out + n.z * off }, dt);
+  }
+
+  /** Short controlled steps toward a point. True once there. */
+  private glideTo(to: Vec3, dt: number) {
+    const dx = to.x - this.pos.x;
+    const dz = to.z - this.pos.z;
+    const d = Math.hypot(dx, dz);
+    const speed = d < 0.015 ? 0 : Math.min(TUNING.coverStepSpeed, d / dt, 0.4 + d * 9);
+    this.vel.x = d > 0 ? (dx / d) * speed : 0;
+    this.vel.z = d > 0 ? (dz / d) * speed : 0;
+    this.integrate(dt);
+    return d < 0.04;
   }
 
   private wallBeside(side: number) {
     const n = this.coverNormal;
     const o = 0.34 * side;
     return this.physics.ray(
-      { x: this.pos.x - n.z * o, y: this.pos.y + 0.75, z: this.pos.z + n.x * o },
+      { x: this.pos.x - n.z * o, y: this.pos.y + this.coverProbe, z: this.pos.z + n.x * o },
       { x: -n.x, y: 0, z: -n.z },
       TUNING.radius + 0.4,
     );

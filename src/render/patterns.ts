@@ -284,6 +284,66 @@ function arrayTexture(data: Uint8Array<ArrayBuffer>, size: number, space: THREE.
   return t;
 }
 
+/** Sprays of small leaves, or one long fern frond, on transparent ground. */
+export function leafTexture(kind: 'spray' | 'frond') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const r = createRng(kind === 'spray' ? 61 : 62);
+  const leaf = (x: number, y: number, a: number, l: number, w: number, k: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.fillStyle = `rgb(${150 * k},${156 * k},${96 * k})`;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.quadraticCurveTo(l * 0.45, -w, l, 0);
+    g.quadraticCurveTo(l * 0.45, w, 0, 0);
+    g.fill();
+    g.strokeStyle = `rgba(40,36,20,0.45)`;
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(l, 0);
+    g.stroke();
+    g.restore();
+  };
+  if (kind === 'frond') {
+    for (let i = 0; i < 40; i++) {
+      const t = i / 40;
+      const y = 250 - t * 240;
+      const l = 118 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.9)) + 5;
+      for (const s of [-1, 1]) leaf(128, y, s < 0 ? Math.PI + 0.42 : -0.42, l * (0.92 + r() * 0.1), 5.2, 0.7 + r() * 0.4);
+    }
+    g.strokeStyle = 'rgb(96,84,46)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(128, 256);
+    g.lineTo(128, 10);
+    g.stroke();
+  } else {
+    for (let b = 0; b < 9; b++) {
+      const a = -Math.PI / 2 + (b - 4) * 0.33 + (r() - 0.5) * 0.2;
+      const len = 150 + r() * 80;
+      const at = (t: number) => [128 + Math.cos(a) * len * t, 252 + Math.sin(a) * len * t];
+      g.strokeStyle = 'rgb(84,66,42)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(128, 254);
+      g.lineTo(at(1)[0], at(1)[1]);
+      g.stroke();
+      for (let i = 0; i < 24; i++) {
+        const [x, y] = at(0.16 + (i / 24) * 0.86);
+        leaf(x, y, a + (i % 2 ? 1 : -1) * (0.5 + r() * 0.7), 19 + r() * 13, 8.5, 0.55 + r() * 0.65);
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** A drooping conifer spray on transparent ground. */
 export function needleTexture() {
   const c = document.createElement('canvas');

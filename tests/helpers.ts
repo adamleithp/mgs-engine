@@ -18,6 +18,7 @@ export const field = (over: Partial<Level> = {}): Level => ({
   foliage: () => 0,
   solids: [],
   canopies: [],
+  plants: [],
   sun: { x: 0.6, y: 0.8, z: 0 },
   spawn: { x: 0, z: 0, yaw: 0 },
   goal: { x: 30, z: 30, radius: 1 },

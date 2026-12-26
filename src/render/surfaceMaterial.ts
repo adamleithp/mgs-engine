@@ -11,7 +11,8 @@ interface Options {
   roughness?: number;
   metalness?: number;
   bump?: number;
-  instanced?: boolean;
+  /** Fade out right in front of the lens. For thin upright things the camera is allowed to pass. */
+  dissolve?: boolean;
 }
 
 /** A lit material wrapped around any shape in world space, so props need no UVs. */
@@ -67,6 +68,7 @@ vec3 wrapSlope(float scale) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+${o.dissolve ? 'if (smoothstep(1.6, 2.7, length(vViewPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;' : ''}
 vec4 skin = wrap(${(1 / (o.size ?? 2.4)).toFixed(4)});
 float broad = wrap(${(0.23 / (o.size ?? 2.4)).toFixed(4)}).a;
 diffuseColor.rgb *= skin.rgb * mix(0.72, 1.28, broad);`,
@@ -77,6 +79,6 @@ diffuseColor.rgb *= skin.rgb * mix(0.72, 1.28, broad);`,
 normal = normalize(normal - mat3(viewMatrix) * wrapSlope(${(1 / (o.size ?? 2.4)).toFixed(4)}) * ${(o.bump ?? 1.2).toFixed(2)});`,
       );
   };
-  m.customProgramCacheKey = () => `surface-${layer}-${o.size}-${o.bump}`;
+  m.customProgramCacheKey = () => `surface-${layer}-${o.size}-${o.bump}-${o.dissolve}`;
   return m;
 }

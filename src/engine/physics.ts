@@ -6,8 +6,11 @@ import type { Vec3 } from './math';
 const STATIC = 0x0001;
 const ACTOR = 0x0002;
 const PLAYER = 0x0004;
+/** Trunks and posts are left out of this one, so the camera glides past them. */
+const BULKY = 0x0008;
 const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
 const HIT_STATIC = groups(0xffff, STATIC);
+const HIT_BULKY = groups(0xffff, BULKY);
 const HIT_SOLID = groups(0xffff, STATIC | ACTOR);
 const NO_ROT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -63,12 +66,13 @@ export class Physics {
     }
     const size = level.halfSize * 2;
     this.world.createCollider(
-      RAPIER.ColliderDesc.heightfield(n, n, heights, { x: size, y: 1, z: size }).setCollisionGroups(groups(STATIC, 0xffff)),
+      RAPIER.ColliderDesc.heightfield(n, n, heights, { x: size, y: 1, z: size }).setCollisionGroups(groups(STATIC | BULKY, 0xffff)),
     );
   }
 
   private addSolid(s: Solid) {
     const sh = s.shape;
+    if (sh.type === 'pipe') return this.addPipe(s, sh);
     const desc =
       sh.type === 'box'
         ? RAPIER.ColliderDesc.cuboid(sh.hx, sh.hy, sh.hz)
@@ -84,8 +88,32 @@ export class Physics {
       sh.type === 'cylinder' && sh.axis === 'x'
         ? { x: sy * k, y: sy * k, z: cy * k, w: cy * k }
         : { x: 0, y: sy, z: 0, w: cy };
-    desc.setTranslation(s.pos.x, s.pos.y, s.pos.z).setRotation(rot).setCollisionGroups(groups(STATIC, 0xffff));
+    const thin = sh.type === 'cylinder' && sh.axis === 'y' && sh.radius < 0.5 && sh.halfHeight > 1;
+    desc.setTranslation(s.pos.x, s.pos.y, s.pos.z).setRotation(rot).setCollisionGroups(groups(thin ? STATIC : STATIC | BULKY, 0xffff));
     this.surfaces.set(this.world.createCollider(desc).handle, s.surface);
+  }
+
+  /** A tube as a ring of planks, so there is a real space inside. The lowest part is left to the ground. */
+  private addPipe(s: Solid, sh: Extract<Solid['shape'], { type: 'pipe' }>) {
+    const STAVES = 12;
+    const cy = Math.cos(s.yaw);
+    const sy = Math.sin(s.yaw);
+    for (let i = 0; i < STAVES; i++) {
+      const pts: number[] = [];
+      for (const edge of [i, i + 1.02]) {
+        const a = (edge / STAVES) * Math.PI * 2;
+        for (const r of [sh.radius, sh.radius - sh.thickness]) {
+          for (const x of [-sh.halfLength, sh.halfLength]) {
+            const z = Math.cos(a) * r;
+            pts.push(x * cy + z * sy, Math.sin(a) * r, -x * sy + z * cy);
+          }
+        }
+      }
+      const desc = RAPIER.ColliderDesc.convexHull(new Float32Array(pts));
+      if (!desc) throw new Error(`Solid "${s.look}" has a degenerate hull`);
+      desc.setTranslation(s.pos.x, s.pos.y, s.pos.z).setCollisionGroups(groups(STATIC | BULKY, 0xffff));
+      this.surfaces.set(this.world.createCollider(desc).handle, s.surface);
+    }
   }
 
   private addBounds(h: number) {
@@ -97,7 +125,7 @@ export class Physics {
       [0, -h + 2, h, t],
     ]) {
       this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 0, z).setCollisionGroups(groups(STATIC, 0xffff)),
+        RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 0, z).setCollisionGroups(groups(STATIC | BULKY, 0xffff)),
       );
     }
   }
@@ -172,8 +200,8 @@ export class Physics {
   }
 
   /** Cast a sphere along `delta`; returns the fraction travelled before contact, and the surface normal. */
-  sweepSphere(p: Vec3, r: number, delta: Vec3): { t: number; normal: Vec3 } | null {
-    const hit = this.world.castShape(p, NO_ROT, delta, this.ball(r), 0, 1, false, undefined, HIT_STATIC);
+  sweepSphere(p: Vec3, r: number, delta: Vec3, bulkyOnly = false): { t: number; normal: Vec3 } | null {
+    const hit = this.world.castShape(p, NO_ROT, delta, this.ball(r), 0, 1, false, undefined, bulkyOnly ? HIT_BULKY : HIT_STATIC);
     return hit ? { t: hit.time_of_impact, normal: hit.normal1 } : null;
   }
 

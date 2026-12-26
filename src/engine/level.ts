@@ -5,6 +5,8 @@ import type { Vec3 } from './math';
 export type SolidShape =
   | { type: 'box'; hx: number; hy: number; hz: number }
   | { type: 'cylinder'; halfHeight: number; radius: number; axis: 'y' | 'x' }
+  /** A hollow tube lying along local x, open at both ends. `radius` is the outside. */
+  | { type: 'pipe'; halfLength: number; radius: number; thickness: number }
   | { type: 'hull'; points: Float32Array };
 
 export interface Solid {
@@ -22,6 +24,16 @@ export interface Canopy {
   radius: number;
 }
 
+export const PLANT_KINDS = ['bramble', 'gorse', 'fern', 'pine'] as const;
+export type PlantKind = (typeof PLANT_KINDS)[number];
+/** Greenery you can push through. Whether it hides anyone is up to `Level.foliage`. */
+export interface Plant {
+  kind: PlantKind;
+  x: number;
+  z: number;
+  size: number;
+}
+
 export interface PatrolRoute {
   points: { x: number; z: number; wait?: number }[];
 }
@@ -36,6 +48,7 @@ export interface Level {
   foliage(x: number, z: number): number;
   solids: Solid[];
   canopies: Canopy[];
+  plants: Plant[];
   /** Unit vector pointing toward the sun. */
   sun: Vec3;
   spawn: { x: number; z: number; yaw: number };
