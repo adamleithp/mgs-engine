@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TUNING } from '../src/engine/player';
+import { TUNING } from '../src/engine/player/tuning';
 import { Sim } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
-import { hold } from './helpers';
+import { valley } from '../src/game/valley/valley';
+import { cmd, hold } from './helpers';
 
 const pipes = valley.solids.filter((s) => s.shape.type === 'pipe');
 
@@ -12,7 +12,6 @@ describe('things to crawl through', () => {
     if (s.shape.type !== 'pipe') return;
     const p = sim.player;
     for (const way of [1, -1]) {
-      // Local x in world space.
       const ax = Math.cos(s.yaw) * way;
       const az = -Math.sin(s.yaw) * way;
       const reach = s.shape.halfLength + 1.3;
@@ -21,7 +20,7 @@ describe('things to crawl through', () => {
       hold(sim, { prone: true, yaw }, 1.2);
       let covered = 0;
       hold(sim, { moveY: 1, yaw }, (reach * 2) / TUNING.normalSpeed[2] + 3, () => {
-        if (Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 0.4) covered = sim.concealment.parts.shade;
+        if (Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 0.4) covered = sim.concealment.parts.shade ?? 0;
       });
       const along = (p.pos.x - s.pos.x) * ax + (p.pos.z - s.pos.z) * az;
       expect(along, `way ${way}`).toBeGreaterThan(s.shape.halfLength);
@@ -53,5 +52,19 @@ it('lets you hide under the bridge, the trucks and the hut', async () => {
       const y = valley.height(s.pos.x, s.pos.z);
       expect(sim.physics.sphereClear({ x: s.pos.x, y: y + 0.4, z: s.pos.z }, 0.3), `${look} ${s.pos.x}, ${s.pos.z}`).toBe(true);
     }
+  }
+});
+
+it('rolling against the lip of a boulder never sinks you into it', async () => {
+  const sim = await Sim.create(valley);
+  const { player, physics } = sim;
+  player.place(-42.604, -35.279, -1.63);
+  player.setStance('prone');
+  Object.assign(player, { facing: -1.63, lowness: 2 });
+  sim.step(cmd({ action: true, moveY: 1 }));
+  expect(player.mode).toBe('roll');
+  for (let i = 0; i < 90; i++) {
+    sim.step(cmd());
+    expect(physics.sphereClear({ x: player.pos.x, y: player.pos.y + 0.36, z: player.pos.z }, 0.16), `tick ${i}, y ${player.pos.y}`).toBe(true);
   }
 });

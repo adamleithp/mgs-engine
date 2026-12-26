@@ -5,13 +5,12 @@ import { createRng } from '../engine/math';
 function stone() {
   const g = new THREE.IcosahedronGeometry(0.075, 1);
   const p = g.attributes.position as THREE.BufferAttribute;
-  // Faces do not share corners, so key the bumps on position to keep them joined.
   const bump = new Map<string, number>();
   const r = createRng(8);
   for (let i = 0; i < p.count; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join();
-    if (!bump.has(key)) bump.set(key, 0.8 + r() * 0.4);
-    const k = bump.get(key)!;
+    const k = bump.get(key) ?? 0.8 + r() * 0.4;
+    bump.set(key, k);
     p.setXYZ(i, p.getX(i) * k * 1.15, p.getY(i) * k * 0.8, p.getZ(i) * k);
   }
   g.computeVertexNormals();
@@ -43,5 +42,4 @@ export function itemMesh(kind: ItemKind) {
   return m;
 }
 
-/** How a kind sits on the ground: bottles and tins lie on their side. */
 export const restingTilt = (kind: ItemKind) => (kind === 'bottle' || kind === 'tin' ? Math.PI / 2 : 0);

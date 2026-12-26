@@ -13,9 +13,7 @@ export const smoothstep = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-/** Frame-rate independent exponential approach. */
 export const damp = (a: number, b: number, rate: number, dt: number) => lerp(a, b, 1 - Math.exp(-rate * dt));
-/** Move `a` toward `b` by at most `step`. */
 export const approach = (a: number, b: number, step: number) => (a < b ? Math.min(a + step, b) : Math.max(a - step, b));
 
 export const wrapAngle = (a: number) => {
@@ -26,11 +24,9 @@ export const angleDelta = (from: number, to: number) => wrapAngle(to - from);
 export const turnToward = (from: number, to: number, step: number) =>
   wrapAngle(from + clamp(angleDelta(from, to), -step, step));
 
-/** Yaw convention used everywhere: forward = (sin yaw, cos yaw) on the x/z plane. */
 export const yawOf = (x: number, z: number) => Math.atan2(x, z);
 export const dist2d = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Small seeded generator, so every level and every test run is reproducible. */
 export function createRng(seed: number) {
   let s = seed >>> 0;
   return () => {
@@ -48,7 +44,6 @@ function hash2(x: number, y: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Smooth value noise in 0..1. */
 export function noise2(x: number, y: number) {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -76,3 +71,5 @@ export function fbm2(x: number, y: number, octaves = 4) {
   }
   return sum / norm;
 }
+
+export const LONG_AGO = 99;

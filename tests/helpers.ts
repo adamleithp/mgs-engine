@@ -1,5 +1,6 @@
-import type { Level, Solid } from '../src/engine/level';
-import { idleCommand, type Command } from '../src/engine/player';
+import type { Level, Solid } from '../src/engine/world/level';
+import { idleCommand, type Command } from '../src/engine/player/command';
+import { pureGround } from '../src/engine/surface';
 import { Sim } from '../src/engine/sim';
 
 export const block = (x: number, z: number, w: number, h: number, d: number, raise = 0): Solid => ({
@@ -10,11 +11,14 @@ export const block = (x: number, z: number, w: number, h: number, d: number, rai
   shape: { type: 'box', hx: w / 2, hy: h / 2, hz: d / 2 },
 });
 
-/** A flat field with whatever a test puts in it. */
 export const field = (over: Partial<Level> = {}): Level => ({
   halfSize: 40,
   height: () => 0,
-  surface: () => 'grass',
+  name: 'Field',
+  ground: () => pureGround('grass'),
+  tallGrass: () => 0,
+  reeds: () => 0,
+  places: [],
   foliage: () => 0,
   solids: [],
   canopies: [],
@@ -30,11 +34,10 @@ export const field = (over: Partial<Level> = {}): Level => ({
 
 export const cmd = (over: Partial<Command> = {}): Command => ({ ...idleCommand(), ...over });
 
-/** Hold a command for some seconds. One-tick presses only fire on the first tick. */
 export function hold(sim: Sim, over: Partial<Command>, seconds: number, each?: () => void) {
   const n = Math.round(seconds * 60);
   for (let i = 0; i < n; i++) {
-    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false, interact: false, cancel: false }));
+    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false, interact: false, disguise: false, cancel: false }));
     each?.();
   }
 }

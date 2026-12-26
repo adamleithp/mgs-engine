@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeConcealment, sightDistance, SURFACES, UNIFORM_IDS, UNIFORMS, type ConcealmentInput } from '../src/engine/concealment';
+import { computeConcealment, sightDistance, UNIFORM_IDS, UNIFORMS, type ConcealmentInput } from '../src/engine/concealment';
+import { SURFACES } from '../src/engine/surface';
 import { Sim } from '../src/engine/sim';
 import { block, field, hold } from './helpers';
 
@@ -45,7 +46,6 @@ describe('hidden percentage', () => {
         const best = [...UNIFORM_IDS].sort((a, b) => hidden({ uniform: b, surface, inShade }) - hidden({ uniform: a, surface, inShade }))[0];
         wins.add(best);
       }
-    // Fieldcoat is the deliberate all-rounder: best worst case instead of best peak.
     const worst = (u: (typeof UNIFORM_IDS)[number]) => Math.min(...Object.values(UNIFORMS[u].match));
     expect([...UNIFORM_IDS].sort((a, b) => worst(b) - worst(a))[0]).toBe('fieldcoat');
     wins.add('fieldcoat');
@@ -87,7 +87,7 @@ describe('changing uniform', () => {
 });
 
 describe('guards', () => {
-  const watcher = (z: number, over = {}) => field({ patrols: [{ points: [{ x: 0, z, wait: 999 }, { x: 0, z: z - 0.1, wait: 999 }] }], ...over });
+  const watcher = (z: number, over = {}) => field({ patrols: [[{ x: 0, z, wait: 999 }, { x: 0, z: z - 0.1, wait: 999 }]], ...over });
 
   it('spot a runner in the open, and miss someone prone in matching grass at the same distance', async () => {
     const open = await Sim.create(watcher(20));
@@ -106,14 +106,14 @@ describe('guards', () => {
     const walled = await Sim.create(watcher(14, { solids: [block(0, 7, 20, 3, 0.4)] }));
     hold(walled, {}, 5);
     expect(walled.guards[0].notice).toBe(0);
-    const behind = await Sim.create(field({ patrols: [{ points: [{ x: 0, z: 14, wait: 999 }, { x: 0, z: 14.1, wait: 999 }] }] }));
+    const behind = await Sim.create(field({ patrols: [[{ x: 0, z: 14, wait: 999 }, { x: 0, z: 14.1, wait: 999 }]] }));
     hold(behind, {}, 5);
     expect(behind.guards[0].notice).toBe(0);
   });
 
   it('go and look at a noise, which is how thrown distractions will work', async () => {
     const sim = await Sim.create(
-      field({ patrols: [{ points: [{ x: 0, z: 30, wait: 999 }, { x: 0, z: 30.1, wait: 999 }] }], solids: [block(0, 15, 60, 3, 0.4)] }),
+      field({ patrols: [[{ x: 0, z: 30, wait: 999 }, { x: 0, z: 30.1, wait: 999 }]], solids: [block(0, 15, 60, 3, 0.4)] }),
     );
     sim.makeNoise({ pos: { x: 10, y: 0, z: 30 }, radius: 18, source: 'object' });
     hold(sim, {}, 0.1);
@@ -145,5 +145,13 @@ describe('guards', () => {
     expect(seen.has('alert')).toBe(true);
     expect(seen.has('search')).toBe(true);
     expect(sim.guards[0].state).toBe('patrol');
+  });
+
+  it('announces a change of clothes on the next tick, exactly once', async () => {
+    const sim = await Sim.create(field());
+    sim.wear('scree');
+    const seen: string[] = [];
+    hold(sim, {}, 0.1, () => seen.push(...sim.events.map((e) => e.type)));
+    expect(seen.filter((t) => t === 'uniform')).toHaveLength(1);
   });
 });

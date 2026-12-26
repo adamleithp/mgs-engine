@@ -1,84 +1,74 @@
 import * as THREE from 'three';
-import { LAYERS, surfaceArrays, type Layer } from './patterns';
+import { dissolveNear } from './dissolve';
+import { LAYERS, surfaces, type Layer } from './textures/surfaces';
 
-let shared: ReturnType<typeof surfaceArrays> | null = null;
-export const surfaces = () => (shared ??= surfaceArrays());
-
-interface Options {
-  /** Metres per texture repeat. */
+interface Finish {
   size?: number;
   tint?: THREE.ColorRepresentation;
   roughness?: number;
   metalness?: number;
   bump?: number;
-  /** Fade out right in front of the lens. For thin upright things the camera is allowed to pass. */
+  side?: THREE.Side;
   dissolve?: boolean;
 }
 
-/** A lit material wrapped around any shape in world space, so props need no UVs. */
-export function surfaceMaterial(layer: Layer, o: Options = {}) {
-  const m = new THREE.MeshStandardMaterial({
-    color: o.tint ?? '#ffffff',
-    roughness: o.roughness ?? 0.92,
-    metalness: o.metalness ?? 0,
-    vertexColors: false,
-  });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.layers = { value: surfaces().color };
-    s.uniforms.slopes = { value: surfaces().slope };
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vWorldN;')
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
+const BROAD = 0.23;
+
+const VERTEX_HEAD = `#include <common>
+varying vec3 vWorld;
+varying vec3 vWorldN;`;
+
+const VERTEX_BODY = `#include <project_vertex>
 mat4 toWorld = modelMatrix;
 #ifdef USE_INSTANCING
   toWorld = modelMatrix * instanceMatrix;
 #endif
 vWorld = (toWorld * vec4(transformed, 1.0)).xyz;
-vWorldN = mat3(toWorld) * objectNormal;`,
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+vWorldN = mat3(toWorld) * objectNormal;`;
+
+const fragmentHead = (layer: string) => `#include <common>
 precision highp sampler2DArray;
 uniform sampler2DArray layers;
 uniform sampler2DArray slopes;
 varying vec3 vWorld;
 varying vec3 vWorldN;
-vec4 wrap(float scale) {
+vec3 facing() {
   vec3 w = pow(abs(normalize(vWorldN)), vec3(5.0));
-  w /= w.x + w.y + w.z;
-  vec3 p = vWorld * scale;
-  float l = ${LAYERS.indexOf(layer).toFixed(1)};
-  return texture(layers, vec3(p.zy, l)) * w.x + texture(layers, vec3(p.xz, l)) * w.y + texture(layers, vec3(p.xy, l)) * w.z;
+  return w / (w.x + w.y + w.z);
 }
-vec3 wrapSlope(float scale) {
-  vec3 w = pow(abs(normalize(vWorldN)), vec3(5.0));
-  w /= w.x + w.y + w.z;
-  vec3 p = vWorld * scale;
-  float l = ${LAYERS.indexOf(layer).toFixed(1)};
-  vec2 a = texture(slopes, vec3(p.zy, l)).rg - 0.5;
-  vec2 b = texture(slopes, vec3(p.xz, l)).rg - 0.5;
-  vec2 c = texture(slopes, vec3(p.xy, l)).rg - 0.5;
+vec4 wrap(vec3 w, vec3 p) {
+  return texture(layers, vec3(p.zy, ${layer})) * w.x + texture(layers, vec3(p.xz, ${layer})) * w.y + texture(layers, vec3(p.xy, ${layer})) * w.z;
+}
+vec3 wrapSlope(vec3 w, vec3 p) {
+  vec2 a = texture(slopes, vec3(p.zy, ${layer})).rg - 0.5;
+  vec2 b = texture(slopes, vec3(p.xz, ${layer})).rg - 0.5;
+  vec2 c = texture(slopes, vec3(p.xy, ${layer})).rg - 0.5;
   return vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.x, c.y, 0.0) * w.z;
-}`,
-      )
+}`;
+
+export function surfaceMaterial(layer: Layer, finish: Finish = {}) {
+  const { size = 2.4, tint = '#ffffff', roughness = 0.92, metalness = 0, bump = 1.2, side = THREE.FrontSide, dissolve = false } = finish;
+  const m = new THREE.MeshStandardMaterial({ color: tint, roughness, metalness, side });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.layers = { value: surfaces().color };
+    s.uniforms.slopes = { value: surfaces().slope };
+    s.vertexShader = s.vertexShader.replace('#include <common>', VERTEX_HEAD).replace('#include <project_vertex>', VERTEX_BODY);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', fragmentHead(LAYERS.indexOf(layer).toFixed(1)))
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-${o.dissolve ? 'if (smoothstep(1.6, 2.7, length(vViewPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;' : ''}
-vec4 skin = wrap(${(1 / (o.size ?? 2.4)).toFixed(4)});
-float broad = wrap(${(0.23 / (o.size ?? 2.4)).toFixed(4)}).a;
-diffuseColor.rgb *= skin.rgb * mix(0.72, 1.28, broad);`,
+${dissolve ? dissolveNear(1.6, 2.7) : ''}
+vec3 sides = facing();
+vec3 spot = vWorld * ${(1 / size).toFixed(4)};
+diffuseColor.rgb *= wrap(sides, spot).rgb * mix(0.72, 1.28, wrap(sides, spot * ${BROAD}).a);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-normal = normalize(normal - mat3(viewMatrix) * wrapSlope(${(1 / (o.size ?? 2.4)).toFixed(4)}) * ${(o.bump ?? 1.2).toFixed(2)});`,
+normal = normalize(normal - mat3(viewMatrix) * wrapSlope(sides, spot) * ${bump.toFixed(2)});`,
       );
   };
-  m.customProgramCacheKey = () => `surface-${layer}-${o.size}-${o.bump}-${o.dissolve}`;
+  m.customProgramCacheKey = () => `surface-${layer}-${size}-${bump}-${dissolve}`;
   return m;
 }

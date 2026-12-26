@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Level } from '../src/engine/level';
+import type { Level } from '../src/engine/world/level';
 import { Sim, TICK } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
+import { valley } from '../src/game/valley/valley';
 import { block, field, hold } from './helpers';
 
 const fwd = { moveY: 1 };
@@ -17,13 +17,12 @@ describe('the end of a wall', () => {
       hold(sim, fwd, 1.3);
       hold(sim, { moveX: way }, 6);
       expect(sim.player.mode).toBe('cover');
-      // Screen right is -x when looking along +z.
-      expect(Math.sign(sim.player.edgeDirection!.x)).toBe(-way);
+      expect(Math.sign(sim.player.cover!.edgeDirection!.x)).toBe(-way);
       hold(sim, {}, 2);
-      expect(sim.player.edgeDirection, 'still looking after letting go').not.toBeNull();
+      expect(sim.player.cover?.edgeDirection, 'still looking after letting go').not.toBeNull();
       expect(Math.abs(sim.player.pos.x)).toBeLessThan(3);
       hold(sim, { moveX: -way }, 0.6);
-      expect(sim.player.edgeDirection).toBeNull();
+      expect(sim.player.cover?.edgeDirection).toBeNull();
     }
   });
 
@@ -81,7 +80,7 @@ describe('throwing from cover', () => {
     expect(r.landed.z).toBeGreaterThan(8);
     expect(Math.hypot(r.landed.x - r.mark.x, r.landed.z - r.mark.z)).toBeLessThan(0.15);
     expect(spread(sim, r.from)).toBeLessThan(0.1);
-    expect(sim.player.edgeDirection).not.toBeNull();
+    expect(sim.player.cover?.edgeDirection).not.toBeNull();
   });
 
   it('high wall, no corner: half a pace back is enough to lob over it', async () => {
@@ -101,7 +100,7 @@ describe('throwing from cover', () => {
     hold(sim, { aim: true }, 0.8);
     hold(sim, { cancel: true, aim: true }, 1.2);
     expect(sim.throwing.carried.rock).toBe(5);
-    expect([sim.player.mode, sim.player.pressed]).toEqual(['cover', true]);
+    expect([sim.player.mode, sim.player.cover?.pressed]).toEqual(['cover', true]);
     expect(spread(sim, from)).toBeLessThan(0.1);
   });
 });
@@ -111,5 +110,5 @@ it('works along the real field walls, which sit on slopes', async () => {
   sim.player.place(3, 17, Math.PI);
   hold(sim, { ...fwd, yaw: Math.PI }, 1.2);
   hold(sim, { moveX: 1, yaw: Math.PI }, 5);
-  expect(sim.player.edgeDirection).not.toBeNull();
+  expect(sim.player.cover?.edgeDirection).not.toBeNull();
 });

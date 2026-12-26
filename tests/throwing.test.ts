@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CARRY_LIMIT, ITEM_KINDS } from '../src/engine/items';
 import type { SimEvent } from '../src/engine/sim';
 import { Sim, TICK } from '../src/engine/sim';
-import { valley } from '../src/game/valley';
+import { valley } from '../src/game/valley/valley';
 import { block, field, hold } from './helpers';
 
 const make = (over = {}) => Sim.create(field({ carrying: { rock: 3 }, ...over }));
-const guardAt = (x: number, z: number) => ({ points: [{ x, z, wait: 999 }, { x, z: z + 0.1, wait: 999 }] });
+const guardAt = (x: number, z: number) => ([{ x, z, wait: 999 }, { x, z: z + 0.1, wait: 999 }]);
 
 function collect(sim: Sim) {
   const all: SimEvent[] = [];
@@ -126,13 +126,11 @@ describe('distraction', () => {
     const sim = await Sim.create(field({ carrying: { rock: 5 }, patrols: [guardAt(0, 9)], foliage: () => 1 }));
     sim.wear('strawgrass');
     sim.guards[0].facing = 0;
-    // Find the angle whose arc passes through the guard's chest.
     let pitch = 0;
     for (let p = -0.4; p < 0.6; p += 0.01) {
       const near = sim.throwing.predict(0, p, TICK).points.find((q) => q.z > 9);
       if (near && Math.abs(near.y - 1.2) < 0.15) pitch = p;
     }
-    // The hand is to the right of the body, so step left to line up.
     sim.player.place(0.24, 0, 0);
     hold(sim, { aim: true, pitch }, 0.6);
     hold(sim, { pitch }, 1.5);

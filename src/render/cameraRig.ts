@@ -1,164 +1,229 @@
 import * as THREE from 'three';
-import { byLowness } from '../engine/concealment';
-import { clamp, damp, lerp, smoothstep, type Vec3 } from '../engine/math';
-import type { Physics } from '../engine/physics';
+import { clamp, damp, lerp, smoothstep } from '../engine/math';
+import type { Player } from '../engine/player/player';
+import { byLowness, type ByStance } from '../engine/stance';
+import type { Physics, SweepHit } from '../engine/world/physics';
 
-export interface CameraSubject {
-  pos: Vec3;
-  lowness: number;
-  speed: number;
-  /** The wall the body is pressed to: the way it faces, and the height of its top if you can see over it. */
-  cover: { normal: { x: number; z: number }; top: number | null } | null;
-  /** Along the wall toward the open edge the body has reached, in world space. */
-  edge: { x: number; z: number } | null;
+type Flat = Readonly<{ x: number; z: number }>;
+
+interface CameraSubject {
+  readonly pos: Readonly<{ x: number; y: number; z: number }>;
+  readonly lowness: number;
+  readonly speed: number;
+  readonly cover: { readonly normal: Flat; readonly top: number | null; readonly edge: Flat | null } | null;
 }
 
-const RADIUS = 0.17;
-/** How far the view slides out past the end of a wall. */
-const EDGE_OUT = 1.15;
+export function subjectOf(player: Player, pos: CameraSubject['pos'] = player.pos): CameraSubject {
+  const { cover, lowness, speed } = player;
+  return { pos, lowness, speed, cover: cover && { normal: cover.normal, top: cover.low ? cover.top : null, edge: cover.edgeDirection } };
+}
 
-/** Over-the-shoulder orbit camera that never passes through the world. */
+const CAMERA = {
+  radius: 0.17,
+  gap: 0.02,
+  fov: 58,
+  zoomFov: 34,
+  sprintFov: 6,
+  startledFov: -7,
+  eye: [1.5, 1.02, 0.52] as ByStance,
+  boom: [2.9, 2.65, 2.75] as ByStance,
+  aimBoom: 2.1,
+  zoomBoom: 1.35,
+  shoulder: 0.46,
+  aimShoulder: 0.62,
+  zoomShoulder: 0.5,
+  pitch: { up: -0.75, down: 1.15 },
+  edgeOut: 1.15,
+  widestGlide: 0.6,
+};
+
+const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(58, 1, 0.08, 900);
+  readonly camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.08, 900);
   yaw = Math.PI;
   pitch = 0.12;
-  /** 1 looks over the right shoulder, -1 the left. */
   shoulder = 1;
   zoom = false;
-  /** Lining up a throw: closer, with the arc in clear view. */
   aiming = false;
+  startled = false;
+
   private side = 1;
+  private wallSide = 0;
   private zoomed = 0;
   private aimed = 0;
+  private startle = 0;
   private shake = 0;
-  /** Where the camera sits from its centre: right, up, forward. */
-  private readonly offset = new THREE.Vector3(0.46, 0, -2.9);
-  private readonly nudge = new THREE.Vector3();
   private lift = 0;
-  /** Beside a tall wall, the shoulder on the open side: 1, -1, or 0 when there is no such wall. */
-  private wallSide = 0;
+  private settled = false;
+
+  private readonly offset = new THREE.Vector3(CAMERA.shoulder, 0, -CAMERA.boom[0]);
+  private readonly nudge = new THREE.Vector3();
   private readonly pivot = new THREE.Vector3();
-  private started = false;
+  private readonly centre = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  private readonly seat = new THREE.Vector3();
+  private readonly at = new THREE.Vector3();
+  private readonly move = new THREE.Vector3();
+  private readonly want = new THREE.Vector3();
+  private readonly normal = new THREE.Vector3();
+  private readonly gaze = new THREE.Vector3();
 
   look(dx: number, dy: number) {
     this.yaw -= dx;
-    this.pitch = clamp(this.pitch + dy, -0.75, 1.15);
+    this.pitch = clamp(this.pitch + dy, CAMERA.pitch.up, CAMERA.pitch.down);
   }
 
   bump(strength: number) {
     this.shake = Math.max(this.shake, strength);
   }
 
-  /** Jump straight to the subject, for restarts. */
   snap() {
-    this.started = false;
-  }
-
-  update(s: CameraSubject, physics: Physics, dt: number) {
-    const eye = byLowness(s.lowness, [1.5, 1.02, 0.52]);
-    const goal = { x: s.pos.x, y: s.pos.y + eye, z: s.pos.z };
-    const first = !this.started;
-    if (first) this.pivot.set(goal.x, goal.y, goal.z);
-    this.started = true;
-    this.pivot.x = damp(this.pivot.x, goal.x, 22, dt);
-    this.pivot.z = damp(this.pivot.z, goal.z, 22, dt);
-    this.pivot.y = damp(this.pivot.y, goal.y, 11, dt);
-    this.zoomed = damp(this.zoomed, this.zoom ? 1 : 0, 10, dt);
-    this.aimed = damp(this.aimed, this.aiming ? 1 : 0, 9, dt);
-    this.shake = damp(this.shake, 0, 9, dt);
-
-    const f = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
-    const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const sweep = (from: THREE.Vector3, move: THREE.Vector3) => {
-      if (move.lengthSq() < 1e-8) return { t: 1, normal: null };
-      const hit = physics.sweepSphere(from, RADIUS, move, true);
-      return hit ? { t: Math.max(0, hit.t - 0.02 / move.length()), normal: hit.normal } : { t: 1, normal: null };
-    };
-
-    // Beside a wall the point the camera circles moves clear of it: up over a low one, away from a tall one.
-    const nudge = new THREE.Vector3();
-    if (s.cover) {
-      const { normal, top } = s.cover;
-      const off = top === null ? 0.32 : 0.08;
-      nudge.set(normal.x * off, top === null ? 0 : Math.max(0.3, top + 0.42 - goal.y), normal.z * off);
-      if (s.edge) {
-        // Slide out past the end of the wall and stay there, whichever way the camera looks.
-        const out = EDGE_OUT * (this.aiming ? 0.55 : 1);
-        nudge.x += s.edge.x * out - normal.x * off * 0.5;
-        nudge.z += s.edge.z * out - normal.z * off * 0.5;
-      }
-    } else nudge.y = this.lift * 0.5;
-    const seat = new THREE.Vector3(goal.x, goal.y, goal.z);
-    nudge.multiplyScalar(sweep(seat, nudge).t);
-    const ease = first ? 1 : 1 - Math.exp(-(s.edge ? 7 : 9) * dt);
-    this.nudge.lerp(nudge, ease);
-    const centre = this.pivot.clone().add(this.nudge);
-
-    if (s.cover && s.cover.top === null) {
-      const open = s.cover.normal.x * right.x + s.cover.normal.z * right.z;
-      // Some slack, so hovering around straight ahead does not swap back and forth.
-      if (Math.abs(open) > 0.25) this.wallSide = Math.sign(open);
-    } else this.wallSide = 0;
-    const lean = s.edge ? Math.sign(s.edge.x * right.x + s.edge.z * right.z) || this.shoulder : this.wallSide || this.shoulder;
-    this.side = first ? lean : damp(this.side, lean, 7, dt);
-    const fast = clamp((s.speed - 3) / 3.5, 0, 1);
-    const rest = lerp(byLowness(s.lowness, [2.9, 2.65, 2.75]) + fast * 0.55, 2.1, this.aimed);
-    // Turning to look out from a tall wall, start drawing in before the wall forces it.
-    const outward = s.cover && s.cover.top === null ? smoothstep(-0.35, 0.3, f.x * s.cover.normal.x + f.z * s.cover.normal.z) : 0;
-    const back = lerp(rest, 1.35, this.zoomed) * (1 - 0.5 * outward);
-    const out = lerp(lerp(0.46, 0.62, this.aimed), 0.5, this.zoomed) * this.side;
-
-    // Step to the shoulder, then back. What the wall stops is spent gliding along it, not thrown away.
-    const at = centre.clone();
-    const go = (move: THREE.Vector3) => {
-      const hit = sweep(at, move);
-      at.addScaledVector(move, hit.t);
-      return hit;
-    };
-    go(right.clone().multiplyScalar(out));
-    const boom = f.clone().multiplyScalar(-back);
-    const wall = go(boom);
-    if (wall.normal) {
-      const n = new THREE.Vector3(wall.normal.x, wall.normal.y, wall.normal.z);
-      const glide = boom.multiplyScalar(1 - wall.t);
-      glide.addScaledVector(n, -glide.dot(n));
-      // Only so far sideways, or the body would leave the picture.
-      const sideways = Math.hypot(glide.dot(right), glide.y);
-      if (sideways > 0.6) glide.multiplyScalar(0.6 / sideways);
-      go(glide);
-      const depth = centre.clone().sub(at).dot(f);
-      const tight = clamp(1 - depth / 1, 0, 1);
-      go(right.clone().multiplyScalar(0.4 * tight * Math.sign(this.side || 1)));
-    }
-
-    // Held relative to the view, so turning is never laggy while distance changes stay soft.
-    const up = new THREE.Vector3().crossVectors(right, f);
-    const want = at.sub(centre);
-    const local = new THREE.Vector3(want.dot(right), want.dot(up), want.dot(f));
-    this.offset.lerp(local, first ? 1 : 1 - Math.exp(-(local.z > this.offset.z ? 20 : 7) * dt));
-    const reach = right.clone().multiplyScalar(this.offset.x).addScaledVector(up, this.offset.y).addScaledVector(f, this.offset.z);
-    const clear = sweep(centre, reach).t;
-    this.camera.position.copy(centre).addScaledVector(reach, clear);
-
-    // Crouched next to something low in the open: rise to look over it instead of being pinned behind it.
-    if (!s.cover) {
-      const wants = want.length() < back * (this.lift > 0.5 ? 0.98 : 0.6);
-      const raised = goal.y + 0.5;
-      const over = wants && sweep(new THREE.Vector3(goal.x, raised, goal.z), f.clone().multiplyScalar(-back)).t > 0.8;
-      this.lift = damp(this.lift, over ? 1 : 0, over ? 8 : 2.5, dt);
-    } else this.lift = 0;
-
-    this.camera.position.y += Math.sin(this.shake * 40) * this.shake * 0.05;
-    this.camera.lookAt(this.camera.position.clone().add(f));
-    const fov = lerp(58 + fast * 6, 34, this.zoomed);
-    if (Math.abs(fov - this.camera.fov) > 0.01) {
-      this.camera.fov = fov;
-      this.camera.updateProjectionMatrix();
-    }
+    this.settled = false;
   }
 
   resize(aspect: number) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+  }
+
+  update(s: CameraSubject, physics: Physics, dt: number) {
+    this.follow(s, dt);
+    this.orient();
+    this.clearOfWall(s, physics, dt);
+    this.chooseShoulder(s, dt);
+    const back = this.boomLength(s);
+    this.placeBehind(back, physics);
+    const pinned = this.swing(physics, dt) < back * (this.lift > 0.5 ? 0.98 : 0.6);
+    this.lookOverLowThings(s, pinned, back, physics, dt);
+    this.aimLens(s);
+    this.settled = true;
+  }
+
+  private follow(s: CameraSubject, dt: number) {
+    const { seat, pivot } = this;
+    seat.set(s.pos.x, s.pos.y + byLowness(s.lowness, CAMERA.eye), s.pos.z);
+    if (!this.settled) pivot.copy(seat);
+    pivot.x = damp(pivot.x, seat.x, 22, dt);
+    pivot.z = damp(pivot.z, seat.z, 22, dt);
+    pivot.y = damp(pivot.y, seat.y, 11, dt);
+    this.zoomed = damp(this.zoomed, this.zoom ? 1 : 0, 10, dt);
+    this.aimed = damp(this.aimed, this.aiming ? 1 : 0, 9, dt);
+    this.startle = damp(this.startle, this.startled ? 1 : 0, 10, dt);
+    this.shake = damp(this.shake, 0, 9, dt);
+  }
+
+  private orient() {
+    const level = Math.cos(this.pitch);
+    this.forward.set(Math.sin(this.yaw) * level, -Math.sin(this.pitch), Math.cos(this.yaw) * level);
+    this.right.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    this.up.crossVectors(this.right, this.forward);
+  }
+
+  private reach(physics: Physics, from: THREE.Vector3, move: THREE.Vector3): { t: number; hit: SweepHit | null } {
+    if (move.lengthSq() < 1e-8) return { t: 1, hit: null };
+    const hit = physics.sweepSphere(from, CAMERA.radius, move, 'bulky');
+    return { t: hit ? Math.max(0, hit.t - CAMERA.gap / move.length()) : 1, hit };
+  }
+
+  private clearOfWall({ cover }: CameraSubject, physics: Physics, dt: number) {
+    const target = this.move.set(0, this.lift * 0.5, 0);
+    if (cover) {
+      const { normal, top, edge } = cover;
+      const off = (top === null ? 0.32 : 0.08) * (edge ? 0.5 : 1);
+      const rise = top === null ? 0 : Math.max(0.3, top + 0.42 - this.seat.y);
+      const out = edge ? CAMERA.edgeOut * (this.aiming ? 0.55 : 1) : 0;
+      target.set(normal.x * off + (edge?.x ?? 0) * out, rise, normal.z * off + (edge?.z ?? 0) * out);
+    }
+    target.multiplyScalar(this.reach(physics, this.seat, target).t);
+    this.nudge.lerp(target, this.settled ? toward(cover?.edge ? 7 : 9, dt) : 1);
+    this.centre.copy(this.pivot).add(this.nudge);
+  }
+
+  private chooseShoulder({ cover }: CameraSubject, dt: number) {
+    const across = (v: Flat) => v.x * this.right.x + v.z * this.right.z;
+    if (cover?.top === null) {
+      const open = across(cover.normal);
+      if (Math.abs(open) > 0.25) this.wallSide = Math.sign(open);
+    } else this.wallSide = 0;
+    const lean = (cover?.edge ? Math.sign(across(cover.edge)) : this.wallSide) || this.shoulder;
+    this.side = this.settled ? damp(this.side, lean, 7, dt) : lean;
+  }
+
+  private boomLength({ lowness, speed, cover }: CameraSubject) {
+    const rest = lerp(byLowness(lowness, CAMERA.boom) + this.sprinting(speed) * 0.55, CAMERA.aimBoom, this.aimed);
+    const facingOut = cover?.top === null ? smoothstep(-0.35, 0.3, this.forward.x * cover.normal.x + this.forward.z * cover.normal.z) : 0;
+    return lerp(rest, CAMERA.zoomBoom, this.zoomed) * (1 - 0.5 * facingOut);
+  }
+
+  private sprinting(speed: number) {
+    return clamp((speed - 3) / 3.5, 0, 1);
+  }
+
+  private advance(physics: Physics) {
+    const { t, hit } = this.reach(physics, this.at, this.move);
+    this.at.addScaledVector(this.move, t);
+    return { t, hit };
+  }
+
+  private placeBehind(back: number, physics: Physics) {
+    const { at, move, right, forward } = this;
+    const out = lerp(lerp(CAMERA.shoulder, CAMERA.aimShoulder, this.aimed), CAMERA.zoomShoulder, this.zoomed) * this.side;
+    at.copy(this.centre);
+    move.copy(right).multiplyScalar(out);
+    this.advance(physics);
+    move.copy(forward).multiplyScalar(-back);
+    const { t, hit } = this.advance(physics);
+    if (hit) this.glideAlong(hit, 1 - t, physics);
+  }
+
+  private glideAlong(wall: SweepHit, blocked: number, physics: Physics) {
+    const { at, move, right, forward, normal } = this;
+    normal.set(wall.normal.x, wall.normal.y, wall.normal.z);
+    move.multiplyScalar(blocked);
+    move.addScaledVector(normal, -move.dot(normal));
+    const sideways = Math.hypot(move.dot(right), move.y);
+    if (sideways > CAMERA.widestGlide) move.multiplyScalar(CAMERA.widestGlide / sideways);
+    this.advance(physics);
+    const depth = this.want.copy(this.centre).sub(at).dot(forward);
+    const tight = clamp(1 - depth, 0, 1);
+    move.copy(right).multiplyScalar(0.4 * tight * Math.sign(this.side || 1));
+    this.advance(physics);
+  }
+
+  private swing(physics: Physics, dt: number): number {
+    const { want, right, up, forward, offset, move } = this;
+    want.copy(this.at).sub(this.centre);
+    const reach = want.length();
+    want.set(want.dot(right), want.dot(up), want.dot(forward));
+    const pullingIn = want.z > offset.z;
+    offset.lerp(want, this.settled ? toward(pullingIn ? 20 : 7, dt) : 1);
+    move.copy(right).multiplyScalar(offset.x).addScaledVector(up, offset.y).addScaledVector(forward, offset.z);
+    this.camera.position.copy(this.centre).addScaledVector(move, this.reach(physics, this.centre, move).t);
+    return reach;
+  }
+
+  private lookOverLowThings(s: CameraSubject, pinned: boolean, back: number, physics: Physics, dt: number) {
+    if (s.cover) {
+      this.lift = 0;
+      return;
+    }
+    this.at.copy(this.seat).y += 0.5;
+    this.move.copy(this.forward).multiplyScalar(-back);
+    const over = pinned && this.reach(physics, this.at, this.move).t > 0.8;
+    this.lift = damp(this.lift, over ? 1 : 0, over ? 8 : 2.5, dt);
+  }
+
+  private aimLens({ speed }: CameraSubject) {
+    const { camera } = this;
+    camera.position.y += Math.sin(this.shake * 40) * this.shake * 0.05;
+    camera.lookAt(this.gaze.copy(camera.position).add(this.forward));
+    const open = CAMERA.fov + this.sprinting(speed) * CAMERA.sprintFov + this.startle * CAMERA.startledFov;
+    const fov = lerp(open, CAMERA.zoomFov, this.zoomed);
+    if (Math.abs(fov - camera.fov) <= 0.01) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
   }
 }
