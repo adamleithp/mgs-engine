@@ -1,7 +1,7 @@
 import { make, one } from './dom';
 import { KEYS } from './keys';
 
-export interface Screen {
+interface Screen {
   title: string;
   text: string;
   button: string;

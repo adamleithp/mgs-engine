@@ -1,4 +1,5 @@
 import { approach, createRng, dist2d, yawOf, type Vec3 } from '../math';
+import { tabulate } from '../tabulate';
 import type { Point } from '../world/level';
 import type { NavGrid } from '../world/nav';
 import type { Physics } from '../world/physics';
@@ -7,7 +8,8 @@ import { perceive, type Target, type Watcher } from './sight';
 import { GUARD_TUNING } from './tuning';
 import { Walker, type Pace } from './walker';
 
-export type GuardState = 'patrol' | 'curious' | 'doubletake' | 'search' | 'alert';
+const GUARD_STATES = ['patrol', 'curious', 'doubletake', 'search', 'alert'] as const;
+type GuardState = (typeof GUARD_STATES)[number];
 
 export interface Noise {
   pos: Vec3;
@@ -23,6 +25,7 @@ type Duty =
   | { state: 'doubletake'; time: number; unseen: number }
   | { state: 'alert'; unseen: number }
   | { state: 'search'; time: number; pause: number };
+type DutyOf<S extends GuardState> = Extract<Duty, { state: S }>;
 
 interface Intent {
   goal: Point | null;
@@ -32,19 +35,15 @@ interface Intent {
 const STAND: Intent = { goal: null, look: 0 };
 const HEAD_TURN = 1.8;
 const ARRIVED = { stop: 0.7, noise: 1.6, chase: 0.8, search: 1.4 };
-const pace = (state: GuardState): Pace => ({
-  speed: GUARD_TUNING.speed[state],
-  turnRate: state === 'alert' ? 8 : 4,
-  rethinkEvery: state === 'alert' ? 0.3 : 1,
-  chasing: state === 'alert',
-});
-const PACES: Record<GuardState, Pace> = {
-  patrol: pace('patrol'),
-  curious: pace('curious'),
-  doubletake: pace('doubletake'),
-  search: pace('search'),
-  alert: pace('alert'),
-};
+const PACES = tabulate(
+  GUARD_STATES,
+  (state): Pace => ({
+    speed: GUARD_TUNING.speed[state],
+    turnRate: state === 'alert' ? 8 : 4,
+    rethinkEvery: state === 'alert' ? 0.3 : 1,
+    chasing: state === 'alert',
+  }),
+);
 
 export class Guard implements Watcher {
   readonly id: number;
@@ -239,7 +238,7 @@ export class Guard implements Watcher {
     return Math.sin(this.headClock * rate) * width;
   }
 
-  private patrol(duty: Extract<Duty, { state: 'patrol' }>, dt: number): Intent {
+  private patrol(duty: DutyOf<'patrol'>, dt: number): Intent {
     const stop = this.orders.route[this.leg];
     if (duty.pause > 0) {
       duty.pause -= dt;
@@ -256,7 +255,7 @@ export class Guard implements Watcher {
     this.walker.forgetPath();
   }
 
-  private investigate(duty: Extract<Duty, { state: 'curious' }>, dt: number, events: GuardEvent[]): Intent {
+  private investigate(duty: DutyOf<'curious'>, dt: number, events: GuardEvent[]): Intent {
     duty.time += dt;
     if (duty.time < GUARD_TUNING.stareBeforeWalking) {
       this.walker.face(this.lastKnown, 3.2 * dt);
@@ -270,7 +269,7 @@ export class Guard implements Watcher {
     return { goal: null, look };
   }
 
-  private lookTwice(duty: Extract<Duty, { state: 'doubletake' }>, dt: number, events: GuardEvent[]): Intent {
+  private lookTwice(duty: DutyOf<'doubletake'>, dt: number, events: GuardEvent[]): Intent {
     duty.time += dt;
     duty.unseen = this.seeing ? 0 : duty.unseen + dt;
     this.walker.face(this.lastKnown, 6 * dt);
@@ -283,7 +282,7 @@ export class Guard implements Watcher {
     return STAND;
   }
 
-  private chase(duty: Extract<Duty, { state: 'alert' }>, dt: number, events: GuardEvent[]): Intent {
+  private chase(duty: DutyOf<'alert'>, dt: number, events: GuardEvent[]): Intent {
     duty.unseen = this.seeing ? 0 : duty.unseen + dt;
     if (duty.unseen > GUARD_TUNING.loseAfter) {
       this.become({ state: 'search', time: 0, pause: 0 }, events);
@@ -293,7 +292,7 @@ export class Guard implements Watcher {
     return this.walker.distanceTo(this.lastKnown) > ARRIVED.chase ? { goal: this.lastKnown, look: 0 } : STAND;
   }
 
-  private search(duty: Extract<Duty, { state: 'search' }>, dt: number, events: GuardEvent[]): Intent {
+  private search(duty: DutyOf<'search'>, dt: number, events: GuardEvent[]): Intent {
     duty.time += dt;
     if (duty.time > GUARD_TUNING.searchFor) {
       this.notice = 0;

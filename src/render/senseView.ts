@@ -1,22 +1,18 @@
 import * as THREE from 'three';
+import { drawnTexture } from './textures/canvas';
 
 export const SENSED = 1;
 
-function yellowMatcap() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const f = g.createRadialGradient(56, 46, 4, 64, 64, 64);
-  f.addColorStop(0, '#ffe45c');
-  f.addColorStop(0.6, '#f7c600');
-  f.addColorStop(0.86, '#c98f00');
-  f.addColorStop(1, '#fff2a8');
-  g.fillStyle = f;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+const yellowMatcap = () =>
+  drawnTexture(128, (g) => {
+    const f = g.createRadialGradient(56, 46, 4, 64, 64, 64);
+    f.addColorStop(0, '#ffe45c');
+    f.addColorStop(0.6, '#f7c600');
+    f.addColorStop(0.86, '#c98f00');
+    f.addColorStop(1, '#fff2a8');
+    g.fillStyle = f;
+    g.fillRect(0, 0, 128, 128);
+  });
 
 export class SenseView {
   private readonly target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });

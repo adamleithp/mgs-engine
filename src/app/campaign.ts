@@ -4,63 +4,86 @@ import type { Sim } from '../engine/sim';
 
 const VERSION = 1;
 
-const DESCRIBE: { [K in Lesson['kind']]: (lesson: Extract<Lesson, { kind: K }>) => string } = {
-  watch: ({ place }) => `Someone now stops to look around ${place}.`,
-  noise: () => 'They come less readily to things that go clunk.',
-  low: () => 'Two of them have started checking the long grass.',
-  sheep: () => 'It has been pointed out that nobody keeps sheep here.',
-};
+function describe(lesson: Lesson): string {
+  switch (lesson.kind) {
+    case 'watch':
+      return `Someone now stops to look around ${lesson.place}.`;
+    case 'noise':
+      return 'They come less readily to things that go clunk.';
+    case 'low':
+      return 'Two of them have started checking the long grass.';
+    case 'sheep':
+      return 'It has been pointed out that nobody keeps sheep here.';
+  }
+}
 
-const describe = <K extends Lesson['kind']>(lesson: Extract<Lesson, { kind: K }>) => DESCRIBE[lesson.kind as K](lesson);
+type Fields<T> = { readonly [K in keyof T]?: unknown };
+
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
+const areNumbers = (...values: unknown[]) => values.every((v) => Number.isFinite(v));
+
+function isHotSpot(v: unknown): v is Experience['hotSpots'][number] {
+  if (!isObject(v)) return false;
+  const { x, z, heat }: Fields<Experience['hotSpots'][number]> = v;
+  return areNumbers(x, z, heat);
+}
+
+function isExperience(v: unknown): v is Experience {
+  if (!isObject(v)) return false;
+  const { runs, hotSpots, lures, crawling, sheep }: Fields<Experience> = v;
+  return areNumbers(runs, lures, crawling, sheep) && Array.isArray(hotSpots) && hotSpots.every(isHotSpot);
+}
 
 export class Campaign {
   private readonly sim: Sim;
   private readonly key: string;
   private experience: Experience;
+  private orders: Orders;
 
   constructor(sim: Sim) {
     this.sim = sim;
     this.key = `understory/${VERSION}/${sim.level.name}`;
     this.experience = this.recall();
+    this.orders = this.plan();
     this.startRun();
-  }
-
-  get orders(): Orders {
-    return brief(this.sim.level, this.sim.nav, this.experience);
   }
 
   get lessons() {
     return this.orders.lessons.map(describe);
   }
 
-  finishRun() {
-    this.experience = learn(this.experience, this.sim.log.report());
-    this.remember();
-  }
-
   startRun() {
     this.sim.reset(this.orders);
   }
 
+  finishRun() {
+    this.know(learn(this.experience, this.sim.log.report()));
+  }
+
   forget() {
-    this.experience = NO_EXPERIENCE;
-    this.remember();
+    this.know(NO_EXPERIENCE);
+  }
+
+  private plan() {
+    return brief(this.sim.level, this.sim.nav, this.experience);
+  }
+
+  private know(experience: Experience) {
+    this.experience = experience;
+    this.orders = this.plan();
+    try {
+      localStorage.setItem(this.key, JSON.stringify(experience));
+    } catch (e) {
+      console.info('What the guards learn will last until this page closes.', e);
+    }
   }
 
   private recall(): Experience {
     try {
-      const saved = localStorage.getItem(this.key);
-      return saved ? { ...NO_EXPERIENCE, ...(JSON.parse(saved) as Experience) } : NO_EXPERIENCE;
+      const saved: unknown = JSON.parse(localStorage.getItem(this.key) ?? 'null');
+      return isExperience(saved) ? saved : NO_EXPERIENCE;
     } catch {
       return NO_EXPERIENCE;
-    }
-  }
-
-  private remember() {
-    try {
-      localStorage.setItem(this.key, JSON.stringify(this.experience));
-    } catch (e) {
-      console.info('What the guards learn will last until this page closes.', e);
     }
   }
 }

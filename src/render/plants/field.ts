@@ -7,7 +7,7 @@ const CHUNK = 14;
 const EDGE = 3;
 const UP = new THREE.Vector3(0, 1, 0);
 
-export interface Growth {
+interface Growth {
   near: THREE.BufferGeometry;
   far?: THREE.BufferGeometry;
   farFrom?: number;

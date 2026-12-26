@@ -17,7 +17,7 @@ export interface Watcher {
   readonly combing: number;
 }
 
-export function sightRange(w: Watcher, t: Target): number {
+export function sightRange(w: Watcher, t: Pick<Target, 'hidden' | 'lowness'>): number {
   const combed = t.lowness > GUARD_TUNING.lowBelow ? w.combing : 0;
   return sightDistance(t.hidden - combed) * (w.keen ? GUARD_TUNING.alertSight : 1);
 }

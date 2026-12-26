@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { UniformId } from '../../engine/concealment';
 import { createRng } from '../../engine/math';
+import { drawn } from './canvas';
 import { hex, mix, steps } from './colour';
 import { paint, type Painter } from './painter';
 import { tileCells, tileNoise } from './tiling';
@@ -88,9 +89,5 @@ export function fabricTexture(id: UniformId) {
   return t;
 }
 
-export function fabricSwatch(id: UniformId) {
-  const c = document.createElement('canvas');
-  c.width = c.height = FABRIC_SIZE;
-  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels(id)), FABRIC_SIZE, FABRIC_SIZE), 0, 0);
-  return c;
-}
+export const fabricSwatch = (id: UniformId) =>
+  drawn(FABRIC_SIZE, (g) => g.putImageData(new ImageData(new Uint8ClampedArray(pixels(id)), FABRIC_SIZE, FABRIC_SIZE), 0, 0));

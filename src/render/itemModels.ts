@@ -9,8 +9,8 @@ function stone() {
   const r = createRng(8);
   for (let i = 0; i < p.count; i++) {
     const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join();
-    if (!bump.has(key)) bump.set(key, 0.8 + r() * 0.4);
-    const k = bump.get(key)!;
+    const k = bump.get(key) ?? 0.8 + r() * 0.4;
+    bump.set(key, k);
     p.setXYZ(i, p.getX(i) * k * 1.15, p.getY(i) * k * 0.8, p.getZ(i) * k);
   }
   g.computeVertexNormals();

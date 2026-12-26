@@ -40,19 +40,7 @@ function sheet(half: number, cells: number, y: (x: number, z: number) => number)
   return g;
 }
 
-export function createTerrain(level: Level) {
-  const group = new THREE.Group();
-  const [wa, wb] = weightTextures(level, 400);
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { layers: { value: surfaces().color }, slopes: { value: surfaces().slope }, wa: { value: wa }, wb: { value: wb }, half0: { value: level.halfSize } });
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying float vUp;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvUp = normal.y;');
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+const GROUND_LOOKUP = `#include <common>
 precision highp sampler2DArray;
 uniform sampler2DArray layers;
 uniform sampler2DArray slopes;
@@ -66,11 +54,9 @@ vec4 ground(float layer, float scale) {
   vec4 a = texture(layers, vec3(p, layer));
   vec4 b = texture(layers, vec3(mat2(0.80, -0.60, 0.60, 0.80) * p * 0.27 + 0.37, layer));
   return vec4(a.rgb * (0.62 + 0.86 * b.a), a.a * 0.7 + b.a * 0.3);
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+}`;
+
+const GROUND_COLOUR = `#include <color_fragment>
 vec2 uvw = clamp((vWorld.xz + half0) / (2.0 * half0), 0.001, 0.999);
 vec4 A = texture2D(wa, uvw);
 vec4 B = texture2D(wb, uvw);
@@ -102,12 +88,36 @@ if (B.y > 0.5) {
   slab = smoothstep(0.492, 0.497, max(j.x, j.y));
 }
 diffuseColor.rgb = sum.rgb * mix(0.72, 1.3, broad) * (1.0 - 0.45 * slab) * (1.0 - 0.3 * B.z);
-diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.76), A.z);`,
-      )
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.76), A.z);`;
+
+function groundMaterial(level: Level) {
+  const [wa, wb] = weightTextures(level, 400);
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  m.onBeforeCompile = (s) => {
+    const { color, slope } = surfaces();
+    Object.assign(s.uniforms, {
+      layers: { value: color },
+      slopes: { value: slope },
+      wa: { value: wa },
+      wb: { value: wb },
+      half0: { value: level.halfSize },
+    });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying float vUp;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvUp = normal.y;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', GROUND_LOOKUP)
+      .replace('#include <color_fragment>', GROUND_COLOUR)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.5, A.z * smoothstep(0.55, 0.3, sum.a));')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal - mat3(viewMatrix) * vec3(tilt.x, 0.0, tilt.y) * 1.6);');
   };
-  const near = new THREE.Mesh(sheet(level.halfSize, level.halfSize * 2, level.height), m);
+  return m;
+}
+
+export function createTerrain(level: Level) {
+  const group = new THREE.Group();
+  const material = groundMaterial(level);
+  const near = new THREE.Mesh(sheet(level.halfSize, level.halfSize * 2, level.height), material);
   near.receiveShadow = true;
   group.add(near);
 
@@ -117,6 +127,6 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.76), A.z);`,
     const rise = clamp01((d - 70) / 260);
     return level.height(x, z) - 1.2 + rise * 34 * (0.35 + fbm2(x * 0.011 + 5, z * 0.011 + 2, 4) * 1.3);
   });
-  group.add(new THREE.Mesh(far, m));
+  group.add(new THREE.Mesh(far, material));
   return group;
 }

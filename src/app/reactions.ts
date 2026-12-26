@@ -8,7 +8,7 @@ import type { Sound } from './sound/sound';
 type EventOf<T extends SimEvent['type']> = Extract<SimEvent, { type: T }>;
 type Reactions = { [T in SimEvent['type']]?: (event: EventOf<T>) => void };
 
-export interface Senses {
+interface Senses {
   sim: Sim;
   world: WorldView;
   rig: CameraRig;

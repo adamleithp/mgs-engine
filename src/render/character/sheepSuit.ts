@@ -12,7 +12,7 @@ const WOOL = '#e6dcc4';
 const MASK_AT = new THREE.Vector3(0, 0.02, 0.17);
 const FELT = '#2b2622';
 
-export interface SheepView {
+interface SheepView {
   worn: boolean;
   time: number;
   sinceBleat: number;

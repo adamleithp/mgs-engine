@@ -2,10 +2,12 @@ import { UNIFORMS } from '../../engine/concealment';
 import { CARRY_LIMIT, ITEMS } from '../../engine/items';
 import type { Sim } from '../../engine/sim';
 import type { Surface } from '../../engine/surface';
+import { drawn } from '../../render/textures/canvas';
 import { fabricSwatch } from '../../render/textures/fabrics';
 import { Live, liveClass, liveText, one } from '../dom';
 import { itemIcon } from './icons';
 
+const SWATCH = 44;
 const SURFACE_NAMES: Record<Surface, string> = {
   grass: 'dry grass',
   leaves: 'leaf litter',
@@ -28,10 +30,9 @@ export class Meter {
   private readonly heldCount = liveText(one('small', this.held));
   private readonly heldNone = liveClass(this.held, 'none');
   private readonly fill = new Live<number>((h) => (one('#fill').style.transform = `scaleX(${h / 100})`));
-  private readonly swatch = new Live<Sim['uniform']>((id) => {
-    const canvas = one<HTMLCanvasElement>('canvas', this.worn);
-    canvas.getContext('2d')!.drawImage(fabricSwatch(id), 0, 0, 120, 120, 0, 0, 44, 44);
-  });
+  private readonly swatch = new Live<Sim['uniform']>((id) =>
+    one('canvas', this.worn).replaceWith(drawn(SWATCH, (g) => g.drawImage(fabricSwatch(id), 0, 0, 120, 120, 0, 0, SWATCH, SWATCH))),
+  );
   private readonly icon = new Live<Sim['throwing']['selected']>((kind) => {
     this.held.querySelector('svg')?.remove();
     this.held.prepend(itemIcon(kind));

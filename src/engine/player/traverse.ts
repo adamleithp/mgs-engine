@@ -6,7 +6,7 @@ import type { Command, Hands } from './command';
 import type { TraverseKind } from './events';
 import { TUNING } from './tuning';
 
-export interface TraversePlan {
+interface TraversePlan {
   kind: TraverseKind;
   from: Vec3;
   lip: Vec3;

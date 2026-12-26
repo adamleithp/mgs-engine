@@ -26,7 +26,7 @@ export interface Canopy {
   radius: number;
 }
 
-export const PLANT_KINDS = ['bramble', 'gorse', 'fern', 'pine'] as const;
+const PLANT_KINDS = ['bramble', 'gorse', 'fern', 'pine'] as const;
 export type PlantKind = (typeof PLANT_KINDS)[number];
 
 export interface Plant extends Point {
@@ -44,7 +44,7 @@ export interface PlacedItem extends Point {
   kind: ItemKind;
 }
 
-export interface Place extends Point {
+interface Place extends Point {
   name: string;
 }
 

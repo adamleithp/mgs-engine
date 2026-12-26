@@ -1,21 +1,19 @@
 import * as THREE from 'three';
 import type { Flying, Pickup, Throwing } from '../engine/throwing';
 import { itemMesh, restingTilt } from './itemModels';
+import { drawnTexture } from './textures/canvas';
 
 const GLINT = { reach: 18, fade: 5, near: 0.62, far: 0.34 };
 
-function glintTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const g = canvas.getContext('2d')!;
-  const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  glow.addColorStop(0, 'rgba(255,246,220,1)');
-  glow.addColorStop(0.25, 'rgba(255,232,180,0.45)');
-  glow.addColorStop(1, 'rgba(255,226,160,0)');
-  g.fillStyle = glow;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(canvas);
-}
+const glintTexture = () =>
+  drawnTexture(64, (g) => {
+    const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, 'rgba(255,246,220,1)');
+    glow.addColorStop(0.25, 'rgba(255,232,180,0.45)');
+    glow.addColorStop(1, 'rgba(255,226,160,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 64, 64);
+  });
 
 class Tracked<K, V extends THREE.Object3D> {
   private readonly shown = new Map<K, V>();

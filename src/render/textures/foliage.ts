@@ -1,14 +1,10 @@
-import * as THREE from 'three';
 import { createRng, lerp } from '../../engine/math';
+import { drawnTexture, type Draw } from './canvas';
 
 const SIZE = 256;
 
-function sprite(draw: (g: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
-  draw(canvas.getContext('2d')!);
-  const t = new THREE.CanvasTexture(canvas);
-  t.colorSpace = THREE.SRGBColorSpace;
+function sprite(draw: Draw) {
+  const t = drawnTexture(SIZE, draw);
   t.anisotropy = 4;
   return t;
 }

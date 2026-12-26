@@ -1,6 +1,6 @@
 import { byLowness } from './stance';
 import { CARRY_LIMIT, ITEM_KINDS, ITEMS, type ItemKind } from './items';
-import { clamp, dist2d, type Vec3 } from './math';
+import { clamp, dist2d, LONG_AGO, type Vec3 } from './math';
 import { tabulate } from './tabulate';
 import type { Physics } from './world/physics';
 import type { PlacedItem } from './world/level';
@@ -19,7 +19,6 @@ const SHATTERS_AT = 2.5;
 const AUDIBLE_AT = 1.2;
 const AT_REST = 0.7;
 const SWING_TIME = 0.32;
-const LONG_AGO = 99;
 
 export interface Flying {
   kind: ItemKind;
@@ -50,7 +49,7 @@ export type ThrowEvent =
   | { type: 'impact'; kind: ItemKind; pos: Vec3; speed: number; broke: boolean; heard: number }
   | { type: 'struck'; target: number; from: Vec3 };
 
-export interface Strikable {
+interface Strikable {
   readonly pos: Vec3;
 }
 
@@ -254,6 +253,7 @@ export class Throwing {
   }
 
   step(dt: number, targets: readonly Strikable[], girth: number, tall: number) {
+    this.events.length = 0;
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
       f.age += dt;

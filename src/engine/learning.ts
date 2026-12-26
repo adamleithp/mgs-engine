@@ -3,9 +3,13 @@ import type { GuardOrders, Lesson, Orders } from './guards/orders';
 import type { Level, PatrolRoute, PatrolStop, Point } from './world/level';
 import type { NavGrid } from './world/nav';
 
+interface HotSpot extends Point {
+  heat: number;
+}
+
 export interface RunReport {
   readonly seconds: number;
-  readonly trail: readonly (Point & { seconds: number })[];
+  readonly trail: readonly Readonly<HotSpot>[];
   readonly spottedAt: readonly Point[];
   readonly lured: number;
   readonly crawled: number;
@@ -14,7 +18,7 @@ export interface RunReport {
 
 export interface Experience {
   readonly runs: number;
-  readonly hotSpots: readonly (Point & { heat: number })[];
+  readonly hotSpots: readonly Readonly<HotSpot>[];
   readonly lures: number;
   readonly crawling: number;
   readonly sheep: number;
@@ -46,10 +50,31 @@ export const LEARNING = {
   sheepDoubtMax: 36,
 };
 
-const cellCentre = (v: number) => (Math.floor(v / LEARNING.cell) + 0.5) * LEARNING.cell;
+const CELLS_ACROSS = 4096;
+
+class HeatMap {
+  private readonly cells = new Map<number, HotSpot>();
+
+  warm(p: Point, heat: number) {
+    const i = Math.floor(p.x / LEARNING.cell);
+    const j = Math.floor(p.z / LEARNING.cell);
+    const key = i * CELLS_ACROSS + j;
+    const cell = this.cells.get(key);
+    if (cell) cell.heat += heat;
+    else this.cells.set(key, { x: (i + 0.5) * LEARNING.cell, z: (j + 0.5) * LEARNING.cell, heat });
+  }
+
+  clear() {
+    this.cells.clear();
+  }
+
+  spots(): HotSpot[] {
+    return Array.from(this.cells.values(), (c) => ({ ...c }));
+  }
+}
 
 export class RunLog {
-  private readonly cells = new Map<string, Point & { seconds: number }>();
+  private readonly trail = new HeatMap();
   private readonly spottedAt: Point[] = [];
   private seconds = 0;
   private lured = 0;
@@ -57,7 +82,7 @@ export class RunLog {
   private disguised = 0;
 
   reset() {
-    this.cells.clear();
+    this.trail.clear();
     this.spottedAt.length = 0;
     this.seconds = this.lured = this.crawled = this.disguised = 0;
   }
@@ -66,12 +91,7 @@ export class RunLog {
     this.seconds += dt;
     if (crawling) this.crawled += dt;
     if (disguised) this.disguised += dt;
-    const x = cellCentre(at.x);
-    const z = cellCentre(at.z);
-    const key = `${x},${z}`;
-    const cell = this.cells.get(key);
-    if (cell) cell.seconds += dt;
-    else this.cells.set(key, { x, z, seconds: dt });
+    this.trail.warm(at, dt);
   }
 
   spotted(at: Point) {
@@ -84,26 +104,20 @@ export class RunLog {
 
   report(): RunReport {
     const { seconds, lured, crawled, disguised } = this;
-    return { seconds, lured, crawled, disguised, trail: [...this.cells.values()].map((c) => ({ ...c })), spottedAt: [...this.spottedAt] };
+    return { seconds, lured, crawled, disguised, trail: this.trail.spots(), spottedAt: [...this.spottedAt] };
   }
 }
 
 export function learn(before: Experience, run: RunReport): Experience {
   if (run.seconds < LEARNING.shortestRun) return before;
-  const heat = new Map<string, Point & { heat: number }>();
-  const warm = (p: Point, amount: number) => {
-    const x = cellCentre(p.x);
-    const z = cellCentre(p.z);
-    const key = `${x},${z}`;
-    heat.set(key, { x, z, heat: (heat.get(key)?.heat ?? 0) + amount });
-  };
+  const map = new HeatMap();
   const fading = LEARNING.memory;
-  for (const h of before.hotSpots) warm(h, h.heat * fading);
-  for (const t of run.trail) warm(t, Math.min(t.seconds, LEARNING.heatOfSighting));
-  for (const s of run.spottedAt) warm(s, LEARNING.heatOfSighting);
+  for (const h of before.hotSpots) map.warm(h, h.heat * fading);
+  for (const t of run.trail) map.warm(t, Math.min(t.heat, LEARNING.heatOfSighting));
+  for (const s of run.spottedAt) map.warm(s, LEARNING.heatOfSighting);
   return {
     runs: before.runs + 1,
-    hotSpots: [...heat.values()].filter((h) => h.heat >= LEARNING.coldBelow).sort((a, b) => b.heat - a.heat || a.x - b.x || a.z - b.z),
+    hotSpots: map.spots().filter((h) => h.heat >= LEARNING.coldBelow).sort((a, b) => b.heat - a.heat || a.x - b.x || a.z - b.z),
     lures: before.lures * fading + run.lured,
     crawling: before.crawling * fading + (run.crawled / run.seconds) * (1 - fading),
     sheep: before.sheep * fading + (run.disguised >= LEARNING.sheepSeconds ? 1 : 0),
@@ -115,7 +129,7 @@ const graded = (value: number, at: { some: number; many: number }, answer: { som
 
 export function brief(level: Level, nav: NavGrid, known: Experience): Orders {
   const lessons: Lesson[] = [];
-  const routes = level.patrols.map((r) => r);
+  const routes = [...level.patrols];
   const moved = new Set<number>();
   for (const spot of worthWatching(level, known)) {
     const stop = nav.nearest(spot);

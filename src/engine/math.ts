@@ -71,3 +71,5 @@ export function fbm2(x: number, y: number, octaves = 4) {
   }
   return sum / norm;
 }
+
+export const LONG_AGO = 99;

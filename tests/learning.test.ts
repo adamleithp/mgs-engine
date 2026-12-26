@@ -51,7 +51,7 @@ describe('what guards take from one run to the next', () => {
 
   it.each([
     ['noise', { lured: 3 }],
-    ['low', { crawled: 80, trail: [{ x: 0, z: 4, seconds: 30 }] }],
+    ['low', { crawled: 80, trail: [{ x: 0, z: 4, heat: 30 }] }],
     ['sheep', { disguised: 40 }],
   ] as const)('leaning on one trick teaches them about it, and dropping it makes them forget: %s', async (kind, habit) => {
     const sim = await Sim.create(valley);
@@ -62,7 +62,7 @@ describe('what guards take from one run to the next', () => {
   });
 
   it('survives being saved as text', () => {
-    const known = after(3, run({ lured: 2, crawled: 50, trail: [{ x: 3, z: 4, seconds: 9 }] }));
+    const known = after(3, run({ lured: 2, crawled: 50, trail: [{ x: 3, z: 4, heat: 9 }] }));
     expect(JSON.parse(JSON.stringify(known))).toEqual(known);
   });
 

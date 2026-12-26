@@ -23,7 +23,7 @@ const FEET_MATTER = 24;
 const SHEEP_GIRTH = 1.1;
 const ANIMATED_REACH = 1.7;
 
-export interface FrameTimes {
+interface FrameTimes {
   world: number;
   real: number;
   ofTick: number;

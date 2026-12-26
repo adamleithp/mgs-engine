@@ -1,14 +1,34 @@
 import { expect, it } from 'vitest';
 import { UNIFORM_IDS } from '../src/engine/concealment';
+import { brief, learn, NO_EXPERIENCE } from '../src/engine/learning';
 import { yawOf } from '../src/engine/math';
 import { Sim } from '../src/engine/sim';
 import { valley } from '../src/game/valley/valley';
 import { cmd } from './helpers';
 
-async function play(opts: { careful: boolean; route: { x: number; z: number; crawl?: boolean; whenClear?: number }[] }) {
-  const sim = await Sim.create(valley);
+interface Leg {
+  x: number;
+  z: number;
+  crawl?: boolean;
+  whenClear?: number;
+}
+
+const QUIET_ROUTE: readonly Leg[] = [
+  { x: -14, z: 21 },
+  { x: -14, z: 9 },
+  { x: -24, z: -6 },
+  { x: -23, z: -37.3 },
+  { x: -17.6, z: -37.3, crawl: true },
+  { x: -17, z: -49.5 },
+  { x: -6, z: -51, whenClear: 15 },
+  { ...valley.goal, crawl: true },
+];
+
+const WESTERN_ROUTE: readonly Leg[] = [{ x: -28, z: 22 }, { x: -30, z: 5 }, { x: -28, z: -10 }, ...QUIET_ROUTE.slice(3)];
+
+function play(sim: Sim, opts: { careful: boolean; route: readonly Leg[] }) {
   const p = sim.player;
-  const legs = [...opts.route];
+  const legs = opts.route.map((leg) => ({ ...leg }));
   let path: { x: number; z: number }[] = [];
   let last = { x: 0, z: 0 };
   let stuck = 0;
@@ -40,23 +60,29 @@ async function play(opts: { careful: boolean; route: { x: number; z: number; cra
 }
 
 it('a careful player can reach the mast without being caught', async () => {
-  const sim = await play({
-    careful: true,
-    route: [
-      { x: -14, z: 21 },
-      { x: -14, z: 9 },
-      { x: -24, z: -6 },
-      { x: -23, z: -37.3 },
-      { x: -17.6, z: -37.3, crawl: true },
-      { x: -17, z: -49.5 },
-      { x: -6, z: -51, whenClear: 15 },
-      { ...valley.goal, crawl: true },
-    ],
-  });
+  const sim = play(await Sim.create(valley), { careful: true, route: QUIET_ROUTE });
+  expect([sim.phase, sim.timesSpotted]).toEqual(['reached', 0]);
+});
+
+it('taking the same way every time gets you caught in the end, and going round another way still works', async () => {
+  const sim = await Sim.create(valley);
+  let known = NO_EXPERIENCE;
+  for (let run = 0; run < 2; run++) {
+    sim.reset(brief(valley, sim.nav, known));
+    play(sim, { careful: true, route: QUIET_ROUTE });
+    expect(sim.phase).toBe('reached');
+    known = learn(known, sim.log.report());
+  }
+  const orders = brief(valley, sim.nav, known);
+  sim.reset(orders);
+  play(sim, { careful: true, route: QUIET_ROUTE });
+  expect(sim.phase).toBe('caught');
+  sim.reset(orders);
+  play(sim, { careful: true, route: WESTERN_ROUTE });
   expect([sim.phase, sim.timesSpotted]).toEqual(['reached', 0]);
 });
 
 it('running straight at it gets you spotted', async () => {
-  const sim = await play({ careful: false, route: [valley.goal] });
+  const sim = play(await Sim.create(valley), { careful: false, route: [valley.goal] });
   expect(sim.timesSpotted).toBeGreaterThan(0);
 });

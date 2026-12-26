@@ -1,66 +1,111 @@
 import type { Surface } from '../../engine/surface';
 import type { ItemKind } from '../../engine/items';
 
+type Tone = readonly [type: BiquadFilterType, frequency: number, q: number, length: number];
+type Note = readonly [frequency: number, at: number];
+
+const FOOTSTEPS: Readonly<Record<Surface, Tone>> = {
+  grass: ['bandpass', 1500, 0.6, 0.13],
+  leaves: ['highpass', 2300, 0.5, 0.17],
+  mud: ['lowpass', 480, 1.4, 0.16],
+  gravel: ['bandpass', 2800, 0.9, 0.12],
+  rock: ['bandpass', 900, 0.9, 0.08],
+  concrete: ['bandpass', 700, 1, 0.07],
+  metal: ['bandpass', 1200, 6, 0.2],
+};
+const NOISE_SECONDS = 2;
+const SILENCE = 0.0001;
+const TAIL = 0.05;
+
+interface Desk {
+  readonly context: AudioContext;
+  readonly out: GainNode;
+  readonly noise: AudioBuffer;
+}
+
+function whiteNoise(context: AudioContext) {
+  const noise = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  return noise;
+}
+
+function blowWind({ context, out, noise }: Desk) {
+  const air = new AudioBufferSourceNode(context, { buffer: noise, loop: true });
+  const low = new BiquadFilterNode(context, { type: 'lowpass', frequency: 420, Q: 0.4 });
+  const wind = new GainNode(context, { gain: 0.05 });
+  const gusts = new OscillatorNode(context, { frequency: 0.11 });
+  const depth = new GainNode(context, { gain: 0.03 });
+  air.connect(low).connect(wind).connect(out);
+  gusts.connect(depth).connect(wind.gain);
+  air.start();
+  gusts.start();
+}
+
+function openDesk(): Desk | null {
+  try {
+    const context = new AudioContext();
+    const out = new GainNode(context, { gain: 0.7 });
+    out.connect(context.destination);
+    const desk = { context, out, noise: whiteNoise(context) };
+    blowWind(desk);
+    return desk;
+  } catch (e) {
+    console.info('This browser has no sound to offer.', e);
+    return null;
+  }
+}
+
+function pluck({ context, out }: Desk, source: AudioNode, at: number, gain: number, attack: number, length: number) {
+  const level = new GainNode(context, { gain: 0 });
+  level.gain.setValueAtTime(0, at);
+  level.gain.linearRampToValueAtTime(gain, at + attack);
+  level.gain.exponentialRampToValueAtTime(SILENCE, at + length);
+  source.connect(level).connect(out);
+}
+
 export class Sound {
-  private ctx: AudioContext | null = null;
-  private out!: GainNode;
-  private noise!: AudioBuffer;
-  private wind!: GainNode;
+  private desk: Desk | null = null;
 
   start() {
-    if (this.ctx) return void this.ctx.resume();
-    try {
-      const c = new AudioContext();
-      this.ctx = c;
-      this.out = new GainNode(c, { gain: 0.7 });
-      this.out.connect(c.destination);
-      this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = new AudioBufferSourceNode(c, { buffer: this.noise, loop: true });
-      const low = new BiquadFilterNode(c, { type: 'lowpass', frequency: 420, Q: 0.4 });
-      this.wind = new GainNode(c, { gain: 0.05 });
-      src.connect(low).connect(this.wind).connect(this.out);
-      src.start();
-      const lfo = new OscillatorNode(c, { frequency: 0.11 });
-      const depth = new GainNode(c, { gain: 0.03 });
-      lfo.connect(depth).connect(this.wind.gain);
-      lfo.start();
-    } catch {
-      this.ctx = null;
-    }
+    if (this.desk) void this.desk.context.resume();
+    else this.desk = openDesk();
   }
 
   pause() {
-    void this.ctx?.suspend();
+    void this.desk?.context.suspend();
   }
 
-  private burst(type: BiquadFilterType, freq: number, q: number, gain: number, length: number, delay = 0) {
-    const c = this.ctx;
-    if (!c || c.state !== 'running') return;
-    const t = c.currentTime + delay;
-    const src = new AudioBufferSourceNode(c, { buffer: this.noise, playbackRate: 0.8 + Math.random() * 0.4 });
-    const f = new BiquadFilterNode(c, { type, frequency: freq * (0.9 + Math.random() * 0.2), Q: q });
-    const g = new GainNode(c, { gain: 0 });
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    src.connect(f).connect(g).connect(this.out);
-    src.start(t, Math.random(), length + 0.05);
+  private get playing() {
+    return this.desk?.context.state === 'running' ? this.desk : null;
+  }
+
+  private burst(type: BiquadFilterType, frequency: number, q: number, gain: number, length: number, delay = 0) {
+    const desk = this.playing;
+    if (!desk) return;
+    const { context, noise } = desk;
+    const at = context.currentTime + delay;
+    const source = new AudioBufferSourceNode(context, { buffer: noise, playbackRate: 0.8 + Math.random() * 0.4 });
+    const filter = new BiquadFilterNode(context, { type, frequency: frequency * (0.9 + Math.random() * 0.2), Q: q });
+    pluck(desk, source.connect(filter), at, gain, 0.008, length);
+    source.start(at, Math.random(), length + TAIL);
+  }
+
+  private tones(notes: readonly Note[], type: OscillatorType, gain: number, length: number) {
+    const desk = this.playing;
+    if (!desk) return;
+    for (const [frequency, delay] of notes) {
+      const at = desk.context.currentTime + delay;
+      const voice = new OscillatorNode(desk.context, { type, frequency });
+      pluck(desk, voice, at, gain, 0.015, length);
+      voice.start(at);
+      voice.stop(at + length + TAIL);
+    }
   }
 
   step(surface: Surface, loudness: number) {
     const v = Math.min(0.5, 0.03 + loudness * 0.022);
-    const tone: Record<Surface, [BiquadFilterType, number, number, number]> = {
-      grass: ['bandpass', 1500, 0.6, 0.13],
-      leaves: ['highpass', 2300, 0.5, 0.17],
-      mud: ['lowpass', 480, 1.4, 0.16],
-      gravel: ['bandpass', 2800, 0.9, 0.12],
-      rock: ['bandpass', 900, 0.9, 0.08],
-      concrete: ['bandpass', 700, 1, 0.07],
-      metal: ['bandpass', 1200, 6, 0.2],
-    };
-    const [type, f, q, len] = tone[surface];
+    const [type, f, q, len] = FOOTSTEPS[surface];
     this.burst(type, f, q, v, len);
     this.burst('lowpass', 130, 0.8, v * 1.1, 0.09);
     if (surface === 'gravel' || surface === 'leaves') this.burst(type, f * 1.3, q, v * 0.5, len * 0.8, 0.045);
@@ -104,22 +149,6 @@ export class Sound {
     this.burst('bandpass', on ? 700 : 400, 1.5, 0.12, 0.3);
   }
 
-  private tones(notes: [number, number][], type: OscillatorType, gain: number, length: number) {
-    const c = this.ctx;
-    if (!c || c.state !== 'running') return;
-    for (const [freq, at] of notes) {
-      const t = c.currentTime + at;
-      const o = new OscillatorNode(c, { type, frequency: freq });
-      const g = new GainNode(c, { gain: 0 });
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(gain, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-      o.connect(g).connect(this.out);
-      o.start(t);
-      o.stop(t + length + 0.05);
-    }
-  }
-
   curious() {
     this.tones([[233, 0], [247, 0.16]], 'triangle', 0.13, 0.5);
   }
@@ -128,6 +157,7 @@ export class Sound {
     this.tones([[110, 0], [116.5, 0], [165, 0.13], [174.6, 0.13], [98, 0.28]], 'sawtooth', 0.075, 0.9);
     this.thud(0.5);
   }
+
   closeCall() {
     this.tones([[740, 0], [784, 0.02], [92, 0], [92, 0.42], [87, 0.84]], 'triangle', 0.15, 0.7);
     this.burst('bandpass', 520, 0.8, 0.22, 0.9);
@@ -138,8 +168,9 @@ export class Sound {
   }
 
   bleat() {
-    const c = this.ctx;
-    if (!c || c.state !== 'running') return;
+    const desk = this.playing;
+    if (!desk) return;
+    const { context: c, out } = desk;
     const t = c.currentTime;
     const pitch = 310 + Math.random() * 50;
     const voice = new OscillatorNode(c, { type: 'sawtooth', frequency: pitch });
@@ -152,7 +183,7 @@ export class Sound {
     level.gain.setValueAtTime(0.2, t + 0.4);
     level.gain.linearRampToValueAtTime(0, t + 0.66);
     quaver.connect(depth).connect(level.gain);
-    voice.connect(mouth).connect(level).connect(this.out);
+    voice.connect(mouth).connect(level).connect(out);
     for (const o of [voice, quaver]) {
       o.start(t);
       o.stop(t + 0.68);

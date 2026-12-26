@@ -1,7 +1,7 @@
 export const ITEM_KINDS = ['rock', 'brick', 'bottle', 'tin'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
-export interface ItemSpec {
+interface ItemSpec {
   name: string;
   plural: string;
   note: string;

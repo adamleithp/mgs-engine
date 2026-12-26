@@ -1,3 +1,4 @@
+import { LONG_AGO } from './math';
 import type { Command, Hands } from './player/command';
 import type { Player } from './player/player';
 
@@ -9,8 +10,6 @@ export const DISGUISE_TUNING = {
   bleatHeard: 15,
   bleatEvery: 1.4,
 };
-
-const LONG_AGO = 99;
 
 export class Disguise {
   worn = false;

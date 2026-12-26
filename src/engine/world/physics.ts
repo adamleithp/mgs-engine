@@ -225,7 +225,7 @@ export class Physics {
   }
 }
 
-export interface Ground {
+interface Ground {
   x: number;
   y: number;
   z: number;

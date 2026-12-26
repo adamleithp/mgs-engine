@@ -1,12 +1,12 @@
 import type { Solid, SolidShape } from './level';
 
-export interface Extents {
+interface Extents {
   x: number;
   y: number;
   z: number;
 }
 
-export function halfExtents(shape: SolidShape): Extents {
+function halfExtents(shape: SolidShape): Extents {
   switch (shape.type) {
     case 'box':
       return { x: shape.hx, y: shape.hy, z: shape.hz };

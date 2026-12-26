@@ -58,7 +58,7 @@ export class Game {
     this.renderer = createRenderer(canvas);
     this.stage = new Stage(sim.level);
     this.world = new WorldView(sim, this.stage, this.rig);
-    this.debug = new DebugView(this.stage.scene, one('#debug'));
+    this.debug = new DebugView(this.stage.scene, one('#debug'), sim.guards.length);
     this.campaign = new Campaign(sim);
     this.hud = new Hud(sim, {
       wear: (id) => sim.wear(id),

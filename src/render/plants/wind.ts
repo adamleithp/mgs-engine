@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const PARTING_BODIES = 6;
+const PARTING_BODIES = 6;
 
 export interface Wind {
   time: THREE.IUniform<number>;
@@ -59,7 +59,7 @@ for (int i = 0; i < ${PARTING_BODIES}; i++) {
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`;
 
-export const THINNING = { from: 0.18, full: 1.12, sparse: 0.34, fade: 0.12 };
+const THINNING = { from: 0.18, full: 1.12, sparse: 0.34, fade: 0.12 };
 
 export function thinnedTo(distance: number, reach: number) {
   const t = Math.min(1, Math.max(0, (distance / reach - THINNING.from) / (1 - THINNING.from)));

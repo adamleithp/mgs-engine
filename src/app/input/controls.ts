@@ -1,8 +1,9 @@
 import type { Command } from '../../engine/player/command';
 
 const PRESSES = ['crouch', 'prone', 'action', 'interact', 'disguise', 'cancel'] as const;
-export type Press = (typeof PRESSES)[number];
-export type Hold = 'aim' | 'zoom' | 'sprint';
+type Press = (typeof PRESSES)[number];
+const HOLDS = ['aim', 'zoom', 'sprint'] as const;
+export type Hold = (typeof HOLDS)[number];
 export type Shortcut = 'sense' | 'shoulder' | 'pause' | 'debug' | 'nextUniform' | 'previousUniform' | 'nextItem' | 'previousItem';
 export type Control = Press | Hold | Shortcut | 'stance' | 'slow' | 'switcher';
 
@@ -25,7 +26,8 @@ const HOLD_TO_LIE_DOWN = 0.28;
 const ESCAPE_ECHO = 400;
 const KEEPS_AIM: ReadonlySet<Control> = new Set(['aim', 'sprint', 'slow', 'cancel', 'zoom']);
 
-const isPress = (c: Control): c is Press => (PRESSES as readonly string[]).includes(c);
+const isPress = (c: Control): c is Press => PRESSES.some((p) => p === c);
+const isHold = (c: Control): c is Hold => HOLDS.some((h) => h === c);
 
 export class Controls {
   enabled = false;
@@ -54,14 +56,14 @@ export class Controls {
     else if (control === 'stance') this.stanceHeld = 0;
     else if (control === 'slow') this.slow = !this.slow;
     else if (control === 'switcher') this.player.showSwitcher(true);
-    else if (control === 'aim' || control === 'zoom' || control === 'sprint') this.holds.set(control, (this.holds.get(control) ?? 0) + 1);
+    else if (isHold(control)) this.holds.set(control, (this.holds.get(control) ?? 0) + 1);
     else this.player.shortcut(control);
   }
 
   up(control: Control) {
     if (control === 'switcher') this.player.showSwitcher(false);
     else if (control === 'stance') this.releaseStance();
-    else if (control === 'aim' || control === 'zoom' || control === 'sprint') this.holds.set(control, Math.max(0, (this.holds.get(control) ?? 0) - 1));
+    else if (isHold(control)) this.holds.set(control, Math.max(0, (this.holds.get(control) ?? 0) - 1));
   }
 
   private releaseStance() {

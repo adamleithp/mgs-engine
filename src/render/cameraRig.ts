@@ -6,7 +6,7 @@ import type { Physics, SweepHit } from '../engine/world/physics';
 
 type Flat = Readonly<{ x: number; z: number }>;
 
-export interface CameraSubject {
+interface CameraSubject {
   readonly pos: Readonly<{ x: number; y: number; z: number }>;
   readonly lowness: number;
   readonly speed: number;
@@ -18,7 +18,7 @@ export function subjectOf(player: Player, pos: CameraSubject['pos'] = player.pos
   return { pos, lowness, speed, cover: cover && { normal: cover.normal, top: cover.low ? cover.top : null, edge: cover.edgeDirection } };
 }
 
-export const CAMERA = {
+const CAMERA = {
   radius: 0.17,
   gap: 0.02,
   fov: 58,

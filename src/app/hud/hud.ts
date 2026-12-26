@@ -13,7 +13,7 @@ const THROWING: Prompt = [['Let go', 'Throw'], ['Esc', 'Cancel']];
 const WOOLLY: Prompt = [['Click', 'Bleat'], ['B', 'Take it off']];
 const HINTS_SHOWN_FOR = 60;
 
-export interface HudChoices extends SwitcherChoices {
+interface HudChoices extends SwitcherChoices {
   toggleSwitcher(): void;
 }
 

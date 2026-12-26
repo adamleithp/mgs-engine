@@ -18,7 +18,7 @@ import { loadPhysics, Physics } from './world/physics';
 
 export const TICK = 1 / 60;
 
-export type Phase = 'playing' | 'caught' | 'reached';
+type Phase = 'playing' | 'caught' | 'reached';
 export type SimEvent =
   | PlayerEvent
   | GuardEvent
@@ -202,7 +202,6 @@ export class Sim {
 
   private stepThrown() {
     const said: GuardEvent[] = [];
-    this.throwing.events.length = 0;
     this.throwing.step(TICK, this.guards, GUARD_TUNING.radius, GUARD_TUNING.height);
     for (const e of this.throwing.events) {
       if (e.type === 'struck') this.guards[e.target].feel(e.from, said);

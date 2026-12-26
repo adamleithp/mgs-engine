@@ -5,7 +5,7 @@ import type { Surface } from './surface';
 export const UNIFORM_IDS = ['fieldcoat', 'strawgrass', 'dapplewood', 'siltwash', 'scree', 'slab', 'dusk'] as const;
 export type UniformId = (typeof UNIFORM_IDS)[number];
 
-export interface UniformSpec {
+interface UniformSpec {
   name: string;
   note: string;
   match: Record<Surface, number>;
@@ -68,7 +68,7 @@ export interface ConcealmentInput {
   againstWall: boolean;
 }
 
-export interface SheepInput {
+interface SheepInput {
   surface: Surface;
   speed: number;
   alarmed: boolean;
