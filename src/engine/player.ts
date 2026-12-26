@@ -231,18 +231,22 @@ export class Player {
 
   /** Centres of the head and feet probes for a body lying at `at`. */
   private proneEnds(at: Vec3, facing: number): [Vec3, Vec3] {
+    const under = this.physics.ground(at.x, at.y + 0.4, at.z, 1.2)?.normal;
+    const rise = under && under.y > 0.6 ? -(under.x * Math.sin(facing) + under.z * Math.cos(facing)) / under.y : 0;
     const end = (sign: number): Vec3 => {
       const x = at.x + Math.sin(facing) * TUNING.proneReach * sign;
       const z = at.z + Math.cos(facing) * TUNING.proneReach * sign;
       // Feel for the floor a little to either side too, so hands and boots lift onto kerbs before touching them.
       let floor = -Infinity;
       for (const extra of [0, TUNING.proneProbe + 0.06, -TUNING.proneProbe - 0.06]) {
-        const g = this.physics.ground(x + Math.sin(facing) * sign * extra, at.y + 0.5, z + Math.cos(facing) * sign * extra, 1.3);
-        if (g && g.y < at.y + 0.42) floor = Math.max(floor, g.y);
+        // Judge steps against the slope the body lies on, not against level ground.
+        const level = at.y + rise * sign * (TUNING.proneReach + extra);
+        const g = this.physics.ground(x + Math.sin(facing) * sign * extra, level + 0.5, z + Math.cos(facing) * sign * extra, 1.3);
+        if (g && g.y < level + 0.42) floor = Math.max(floor, g.y);
       }
-      if (floor === -Infinity) floor = at.y;
+      if (floor === -Infinity) floor = at.y + rise * sign * TUNING.proneReach;
       // A sphere resting on a slope needs a little more height than its radius.
-      return { x, y: Math.max(floor, at.y - 0.5) + TUNING.proneProbe * 1.5, z };
+      return { x, y: floor + TUNING.proneProbe * 1.5, z };
     };
     return [end(1), end(-1)];
   }
@@ -349,11 +353,12 @@ export class Player {
   /** Gravity, collision, ground contact, footsteps. */
   private integrate(dt: number) {
     const wasAir = this.mode === 'air';
-    this.vel.y = wasAir ? Math.max(this.vel.y - TUNING.gravity * dt, -TUNING.maxFall) : -2;
+    this.vel.y = wasAir ? Math.max(this.vel.y - TUNING.gravity * dt, -TUNING.maxFall) : 0;
 
     const carried = this.stepCarry > 0 && !wasAir && this.speed > 0.05;
     if (!carried) this.stepCarry = 0;
-    const want = { x: this.vel.x * dt, y: carried ? 0 : this.vel.y * dt, z: this.vel.z * dt };
+    const want = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
+    if (!wasAir && !carried) want.y = this.followGround(want);
     if (this.stance === 'prone') this.limitProneMove(want);
 
     const body = this.bodies[this.stance];
@@ -407,6 +412,17 @@ export class Player {
       }
     }
     this.advanceGait(Math.hypot(moved.delta.x, moved.delta.z));
+  }
+
+  /**
+   * Vertical part of a move that stays on the slope underfoot. Pressing the body down instead would let
+   * slopes steal from slow movement: a crawl stalls uphill and races downhill.
+   */
+  private followGround(want: Vec3) {
+    const g = this.physics.ground(this.pos.x, this.pos.y + 0.4, this.pos.z, 1.2);
+    const press = 0.0005;
+    if (!g || g.normal.y < 0.68) return -press;
+    return -(g.normal.x * want.x + g.normal.z * want.z) / g.normal.y - press;
   }
 
   /**

@@ -19,6 +19,7 @@ const SCENES = {
   roll: { x: 1, z: -24, yaw: 1.9, cam: 0.5, run: [[1.2, { prone: true }], [0.28, { moveX: 1, action: true }]] },
   front: { x: 1, z: -24, yaw: 0.6, cam: 2.7, run: [[0.6, {}]], wear: 'dapplewood' },
   guardclose: { x: 1, z: -24, yaw: 1.2, run: [[0.05, {}]], guardAhead: 2.2, wear: 'slab' },
+  uphill: { x: 6.5, z: 6, yaw: 0, cam: 1.0, run: [[1.2, { prone: true }], [2.2, { moveY: 1 }]], wear: 'strawgrass' },
   dive: { x: 0, z: 30, yaw: 1.9, cam: 0.3, run: [[0.8, { moveY: 1, sprint: true }], [0.25, { action: true }]] },
   yard: { x: 1, z: -24, yaw: 3.0, run: [[0.4, { crouch: true }]], wear: 'slab' },
   wardrobe: { x: -30, z: -14, yaw: 2.4, run: [[0.6, { crouch: true }]], wear: 'scree', dress: true },

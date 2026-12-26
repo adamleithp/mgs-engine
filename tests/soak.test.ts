@@ -7,7 +7,7 @@ import { valley } from '../src/game/valley';
 import { hold } from './helpers';
 
 const LONG = !!process.env.SOAK;
-const SEEDS = LONG ? 40 : 6;
+const SEEDS = LONG ? Number(process.env.SOAK_RUNS ?? 40) : 6;
 const MINUTES = LONG ? 10 : 2;
 
 /** Someone mashing buttons: holds a random intent for a moment, then changes their mind. */

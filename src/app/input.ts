@@ -29,6 +29,7 @@ export class Input {
   private pad = { x: 0, y: 0, sprint: false, zoom: false };
   private wheel = 0;
   private dragging = false;
+  private locked = false;
   private readonly canvas: HTMLElement;
   private readonly on: InputHandlers;
   enabled = false;
@@ -38,7 +39,11 @@ export class Input {
     this.on = on;
     addEventListener('keydown', (e) => this.key(e, true));
     addEventListener('keyup', (e) => this.key(e, false));
-    addEventListener('blur', () => this.release());
+    addEventListener('blur', () => {
+      const { locked } = this;
+      this.release();
+      this.locked = locked;
+    });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (e.button === 2) this.zoom = true;
@@ -69,7 +74,10 @@ export class Input {
       { passive: true },
     );
     document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && this.enabled && !this.touch) on.pause();
+      const had = this.locked;
+      this.locked = !!document.pointerLockElement;
+      // Only losing a lock from this stretch of play pauses; a late event from the last pause must not.
+      if (had && !this.locked && this.enabled) on.pause();
     });
   }
 
@@ -88,6 +96,7 @@ export class Input {
     this.keys.clear();
     this.pressed.clear();
     this.crouchHeld = -1;
+    this.locked = false;
     this.zoom = this.dragging = this.touchSprint = false;
     this.stick = { x: 0, y: 0 };
   }

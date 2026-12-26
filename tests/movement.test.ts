@@ -198,6 +198,48 @@ describe('cover', () => {
   });
 });
 
+describe('hills', () => {
+  // Reported by a player: crawling stalled on the gentlest slope. Every pace has to cope, both ways.
+  const paces = [
+    ['slow', { slow: true }, TUNING.slowSpeed],
+    ['normal', {}, TUNING.normalSpeed],
+    ['fast', { sprint: true }, TUNING.fastSpeed],
+  ] as const;
+  const stances = ['stand', 'crouch', 'prone'] as const;
+  it.each([3, 10, 20, 30, 40])('keep every stance and pace close to its level speed at %i degrees', async (degrees) => {
+    const k = Math.tan((degrees * Math.PI) / 180);
+    const sim = await make({ height: (_x: number, z: number) => z * k });
+    stances.forEach((stance, i) => {
+      for (const [pace, held, speeds] of paces) {
+        for (const yaw of [0, Math.PI, Math.PI / 2]) {
+          sim.player.place(0, 0, yaw);
+          sim.player.setStance(stance);
+          hold(sim, { yaw }, 1.5);
+          hold(sim, { ...fwd, ...held, yaw }, 0.7);
+          const { x, z } = sim.player.pos;
+          hold(sim, { ...fwd, ...held, yaw }, 1.5);
+          const speed = Math.hypot(sim.player.pos.x - x, sim.player.pos.z - z) / 1.5;
+          const what = `${stance} ${pace} heading ${yaw.toFixed(1)}`;
+          expect(speed / speeds[i], what).toBeGreaterThan(0.85);
+          expect(speed / speeds[i], what).toBeLessThan(1.1);
+        }
+      }
+    });
+  });
+
+  it('hold a resting body still', async () => {
+    const sim = await make({ height: (_x: number, z: number) => z * 0.7 });
+    for (const stance of stances) {
+      sim.player.place(0, 0, 0);
+      sim.player.setStance(stance);
+      hold(sim, {}, 1);
+      const { x, z } = sim.player.pos;
+      hold(sim, {}, 5);
+      expect(Math.hypot(sim.player.pos.x - x, sim.player.pos.z - z)).toBeLessThan(0.02);
+    }
+  });
+});
+
 describe('ground', () => {
   it('climbs a step, but not a kerb that is too high', async () => {
     const low = await make({ solids: [block(0, 4, 8, 0.28, 4)] });

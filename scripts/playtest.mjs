@@ -13,6 +13,10 @@ page.on('console', (m) => m.type() === 'error' && !/ERR_|fonts/.test(m.text()) &
 await page.goto(new URL('../dist/index.html', import.meta.url).href);
 await page.waitForSelector('#start:enabled', { timeout: 60000 });
 
+// This checks input and game flow. Without a graphics card one drawn frame takes about a second, which
+// starves both, so stop drawing here; shots.mjs covers what is on screen.
+await page.evaluate(() => (window.understory.renderer.render = () => {}));
+
 const get = (f) => page.evaluate(f);
 const player = () => get(() => { const { player: p, uniform, hidden, phase } = window.understory.sim; return { ...p.pos, stance: p.stance, mode: p.mode, speed: p.speed, uniform, hidden, phase }; });
 const until = (f, what) => page.waitForFunction(f, null, { timeout: 15000 }).catch(() => assert.fail(`timed out: ${what}`));
