@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/engine/player/tuning';
 import { Sim } from '../src/engine/sim';
 import { valley } from '../src/game/valley/valley';
-import { hold } from './helpers';
+import { cmd, hold } from './helpers';
 
 const pipes = valley.solids.filter((s) => s.shape.type === 'pipe');
 
@@ -52,5 +52,19 @@ it('lets you hide under the bridge, the trucks and the hut', async () => {
       const y = valley.height(s.pos.x, s.pos.z);
       expect(sim.physics.sphereClear({ x: s.pos.x, y: y + 0.4, z: s.pos.z }, 0.3), `${look} ${s.pos.x}, ${s.pos.z}`).toBe(true);
     }
+  }
+});
+
+it('rolling against the lip of a boulder never sinks you into it', async () => {
+  const sim = await Sim.create(valley);
+  const { player, physics } = sim;
+  player.place(-42.604, -35.279, -1.63);
+  player.setStance('prone');
+  Object.assign(player, { facing: -1.63, lowness: 2 });
+  sim.step(cmd({ action: true, moveY: 1 }));
+  expect(player.mode).toBe('roll');
+  for (let i = 0; i < 90; i++) {
+    sim.step(cmd());
+    expect(physics.sphereClear({ x: player.pos.x, y: player.pos.y + 0.36, z: player.pos.z }, 0.16), `tick ${i}, y ${player.pos.y}`).toBe(true);
   }
 });

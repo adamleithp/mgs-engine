@@ -25,6 +25,7 @@ const MOST_TICKS = 5;
 const LONGEST_FRAME = 0.1;
 const START_PITCH = 0.12;
 const CAMERA_HINT_AFTER = 900;
+const DISPLAY_LOST = 'Your graphics card dropped the picture. It should be back in a moment, and nothing is lost.';
 
 const beside = <T>(list: readonly T[], now: T, step: number) => list[(list.indexOf(now) + step + list.length) % list.length];
 
@@ -81,7 +82,11 @@ export class Game {
   }
 
   async open() {
-    await this.renderer.compileAsync(this.stage.scene, this.rig.camera);
+    const { renderer, stage, rig, world } = this;
+    await renderer.compileAsync(stage.scene, rig.camera);
+    this.frame(0);
+    this.senseView.rehearse(renderer, stage.scene, rig.camera, world.scout);
+    renderer.domElement.addEventListener('webglcontextlost', () => this.pause(DISPLAY_LOST));
     this.menu.ready(this.campaign.lessons);
     this.play();
   }
@@ -149,10 +154,10 @@ export class Game {
     this.sound.pause();
   }
 
-  private pause() {
+  private pause(text = 'Everything holds still until you come back.') {
     if (!this.running) return;
     this.stop();
-    this.menu.show({ title: 'Paused', text: 'Everything holds still until you come back.', button: 'Continue' });
+    this.menu.show({ title: 'Paused', text, button: 'Continue' });
   }
 
   private endRun(how: 'caught' | 'reached') {

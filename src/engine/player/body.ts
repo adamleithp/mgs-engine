@@ -146,9 +146,9 @@ export class Body {
     if (!wasAir && !carried) want.y = this.followGround(want);
     if (this.stance === 'prone') this.lying.clampMove(this.pos, this.facing, want);
 
-    const { delta, grounded } = this.push(want, !carried);
+    const free = this.push(want, !carried);
+    const { delta, grounded } = this.limbsCatch(free.delta) ? this.push({ x: 0, y: Math.min(0, want.y), z: 0 }, !carried) : free;
     if (!Number.isFinite(delta.x + delta.y + delta.z)) return;
-    if (this.stance === 'prone') this.keepLimbsClear(delta);
     if (carried) this.stepCarry -= Math.hypot(delta.x, delta.z);
     if (grounded && !wasAir) this.stepUp(want, delta);
 
@@ -161,11 +161,10 @@ export class Body {
     this.advanceGait(Math.hypot(delta.x, delta.z));
   }
 
-  private keepLimbsClear(delta: Vec3) {
+  private limbsCatch(delta: Vec3) {
+    if (this.stance !== 'prone') return false;
     const next = { x: this.pos.x + delta.x, y: this.pos.y + delta.y, z: this.pos.z + delta.z };
-    if (this.lying.fits(next, this.facing) || !this.lying.fits(this.pos, this.facing)) return;
-    delta.x = delta.z = 0;
-    delta.y = Math.min(0, delta.y);
+    return !this.lying.fits(next, this.facing) && this.lying.fits(this.pos, this.facing);
   }
 
   private loseBlockedSpeed(delta: Vec3, dt: number) {

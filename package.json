@@ -10,6 +10,7 @@
     "test:soak": "SOAK=1 vitest run tests/soak.test.ts",
     "play:controls": "node scripts/playtest/controls.mjs",
     "play:runs": "node scripts/playtest/runs.mjs",
+    "play:graphics": "node scripts/playtest/graphics.mjs",
     "shots": "node scripts/shots.mjs"
   },
   "license": "UNLICENSED",
