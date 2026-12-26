@@ -1,6 +1,6 @@
 import { clamp01, lerp, smoothstep } from '../../engine/math';
 import { bothSides, type Keys } from './keys';
-import type { PoseInput } from './poseInput';
+import type { DivePhase, PoseInput } from './poseInput';
 import { temp } from './scratch';
 
 export function airborne(k: Keys, weight: number) {
@@ -12,12 +12,16 @@ export function airborne(k: Keys, weight: number) {
   });
 }
 
-export function diving(k: Keys, t: number) {
-  const w = smoothstep(0, 0.08, t) * (1 - smoothstep(0.72, 0.95, t));
+const IMPACT_TIME = 0.11;
+const FLOP_TIME = 0.3;
+
+export function diving(k: Keys, { time: t, progress, sinceLanding }: DivePhase) {
+  const landed = sinceLanding ?? 0;
+  const w = smoothstep(0, 0.08, t) * (1 - smoothstep(0.76, 1, progress));
   const stretch = smoothstep(0.02, 0.22, t);
   const tip = smoothstep(0.2, 0.44, t);
-  const land = smoothstep(0.42, 0.54, t);
-  const flop = Math.sin(Math.PI * clamp01((t - 0.44) / 0.3));
+  const land = smoothstep(0, IMPACT_TIME, landed);
+  const flop = Math.sin(Math.PI * clamp01(landed / FLOP_TIME));
   k.pelvis.lerp(temp(0, lerp(lerp(lerp(0.82, 0.56, stretch), 0.44, tip), 0.16, land) + flop * 0.05, lerp(0, -0.06, land)), w);
   k.hips = lerp(k.hips, lerp(lerp(0.75, 1.32, stretch), 1.72, tip) - land * 0.2, w);
   k.chest = lerp(k.chest, lerp(lerp(0.85, 1.12, stretch), 1.62, tip) - land * 0.36, w);

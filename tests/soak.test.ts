@@ -56,7 +56,7 @@ describe('the real level survives random play', () => {
         }
         [px, pz] = [p.pos.x, p.pos.z];
       }
-      if (r() < 0.01) sim.wear(UNIFORM_IDS[Math.floor(r() * UNIFORM_IDS.length)]);
+      if (r() < 0.01) sim.camouflage.wear(UNIFORM_IDS[Math.floor(r() * UNIFORM_IDS.length)]);
       sim.step(next());
       const { throwing } = sim;
       if (i % 1500 === 0) broken = 0;
@@ -75,12 +75,12 @@ describe('the real level survives random play', () => {
       }
       modes.add(p.mode).add(p.stance);
       const at = `t=${(i / 60).toFixed(1)} ${p.mode}/${p.stance} (${p.pos.x.toFixed(2)}, ${p.pos.y.toFixed(2)}, ${p.pos.z.toFixed(2)})`;
-      const nums = [p.pos.x, p.pos.y, p.pos.z, p.vel.x, p.vel.y, p.vel.z, p.facing, p.lowness, sim.hidden];
+      const nums = [p.pos.x, p.pos.y, p.pos.z, p.vel.x, p.vel.y, p.vel.z, p.facing, p.lowness, sim.camouflage.hidden];
       if (!nums.every(Number.isFinite)) problems.push(`not a number ${at}`);
       if (p.pos.y < valley.height(p.pos.x, p.pos.z) - 0.35) problems.push(`under the ground ${at}`);
       if (Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > valley.halfSize) problems.push(`outside the map ${at}`);
       if (Math.hypot(p.pos.x - px, p.pos.z - pz) > 0.3) problems.push(`teleported ${at}`);
-      if (sim.hidden < 0 || sim.hidden > 100) problems.push(`hidden out of range ${at}`);
+      if (sim.camouflage.hidden < 0 || sim.camouflage.hidden > 100) problems.push(`hidden out of range ${at}`);
       const inside = p.mode !== 'vault' && !sim.physics.sphereClear({ x: p.pos.x, y: p.pos.y + 0.36, z: p.pos.z }, TUNING.radius - 0.14);
       embedded = inside ? embedded + 1 : 0;
       if (embedded === 30) problems.push(`stuck inside something ${at}`);

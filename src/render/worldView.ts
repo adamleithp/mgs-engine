@@ -51,7 +51,7 @@ export class WorldView {
     this.sim = sim;
     this.stage = stage;
     this.rig = rig;
-    this.scout = new Scout(sim.uniform);
+    this.scout = new Scout(sim.camouflage.uniform);
     this.scout.root.add(this.sheep.root);
     this.guards = sim.guards.map(() => new Character('guard'));
     this.playerAt = new Interpolated(sim.player.pos);

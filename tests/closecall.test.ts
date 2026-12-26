@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { GUARD_TUNING } from '../src/engine/guards/tuning';
 import type { SimEvent } from '../src/engine/sim';
 import { Sim } from '../src/engine/sim';
-import { block, field, hold } from './helpers';
+import { block, field, hold, standingGuard } from './helpers';
 
 const watcher = (z: number, over = {}) =>
-  Sim.create(field({ patrols: [[{ x: 0, z, wait: 999 }, { x: 0, z: z - 0.1, wait: 999 }]], ...over }));
+  Sim.create(field({ patrols: [standingGuard(0, z, 'here')], ...over }));
 
 function untilDoubleTake(sim: Sim, over = {}) {
   for (let i = 0; i < 1200 && !sim.closeCall; i++) hold(sim, over, 1 / 60);
@@ -44,7 +44,7 @@ describe('nearly caught', () => {
 
   it('diving into tall grass in matching clothes also works', async () => {
     const sim = await watcher(17, { foliage: (x: number) => (x > 2.5 ? 1 : 0) });
-    sim.wear('strawgrass');
+    sim.camouflage.wear('strawgrass');
     untilDoubleTake(sim);
     const log = record(sim);
     hold(sim, { moveX: -1, action: true }, GUARD_TUNING.doubleTake + 0.1, log.add);

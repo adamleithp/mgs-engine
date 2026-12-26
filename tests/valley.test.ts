@@ -20,7 +20,7 @@ describe('things to crawl through', () => {
       hold(sim, { prone: true, yaw }, 1.2);
       let covered = 0;
       hold(sim, { moveY: 1, yaw }, (reach * 2) / TUNING.normalSpeed[2] + 3, () => {
-        if (Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 0.4) covered = sim.concealment.parts.shade ?? 0;
+        if (Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 0.4) covered = sim.camouflage.parts.shade ?? 0;
       });
       const along = (p.pos.x - s.pos.x) * ax + (p.pos.z - s.pos.z) * az;
       expect(along, `way ${way}`).toBeGreaterThan(s.shape.halfLength);

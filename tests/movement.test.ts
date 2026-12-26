@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/engine/player/tuning';
 import { planTraverse } from '../src/engine/player/traverse';
 import { Sim } from '../src/engine/sim';
+import type { Level } from '../src/engine/world/level';
 import { block, field, hold } from './helpers';
 
 const make = (over = {}) => Sim.create(field(over));
@@ -153,6 +154,24 @@ describe('actions', () => {
     hold(sim, { action: true }, 1.2);
     expect(sim.player.stance).toBe('prone');
     expect(sim.player.mode).toBe('ground');
+  });
+
+  it('a dive knows when it really lands, on the flat and off a ledge', async () => {
+    const landing = async (over: Partial<Level>) => {
+      const sim = await Sim.create(field(over));
+      hold(sim, { moveY: 1, sprint: true }, 0.8);
+      hold(sim, { moveY: 1, action: true }, 1 / 60);
+      let landed: number | null = null;
+      hold(sim, {}, 0.9, () => {
+        const { dive } = sim.player;
+        if (dive && dive.sinceLanding !== null) landed ??= dive.time - dive.sinceLanding;
+      });
+      return landed ?? Infinity;
+    };
+    const flat = await landing({});
+    expect(flat).toBeCloseTo(0.43, 1);
+    const ledge = await landing({ solids: [block(0, 1, 6, 1.2, 6)] });
+    expect(ledge).toBeGreaterThan(flat + 0.08);
   });
 
   it('does not dive through a wall', async () => {

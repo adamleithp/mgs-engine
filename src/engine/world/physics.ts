@@ -7,14 +7,17 @@ const STATIC = 0x0001;
 const ACTOR = 0x0002;
 const PLAYER = 0x0004;
 const BULKY = 0x0008;
+const FENCE = 0x0010;
 const EVERYTHING = 0xffff;
 const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
 const GROUND_GROUP = groups(STATIC | BULKY, EVERYTHING);
 const SLENDER_GROUP = groups(STATIC, EVERYTHING);
+const FENCE_GROUP = groups(FENCE, EVERYTHING);
 const HIT = {
-  solid: groups(EVERYTHING, STATIC),
-  bulky: groups(EVERYTHING, BULKY),
-  solidOrActor: groups(EVERYTHING, STATIC | ACTOR),
+  scenery: groups(EVERYTHING, STATIC),
+  solid: groups(EVERYTHING, STATIC | FENCE),
+  bulky: groups(EVERYTHING, BULKY | FENCE),
+  solidOrActor: groups(EVERYTHING, STATIC | FENCE | ACTOR),
 };
 
 const UNTURNED = { x: 0, y: 0, z: 0, w: 1 };
@@ -23,6 +26,7 @@ const TERRAIN_CELL = 1;
 const GROUND_SNAP = 0.35;
 const SKIN = 0.02;
 const PIPE_STAVES = 12;
+const SHADE_REACH = 60;
 const BOUNDS_INSET = 2;
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
@@ -137,7 +141,7 @@ export class Physics {
   private addBounds(half: number) {
     const at = half - BOUNDS_INSET;
     for (const [x, z, hx, hz] of [[at, 0, 1, half], [-at, 0, 1, half], [0, at, half, 1], [0, -at, half, 1]]) {
-      this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 0, z).setCollisionGroups(GROUND_GROUP));
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 0, z).setCollisionGroups(FENCE_GROUP));
     }
   }
 
@@ -179,6 +183,12 @@ export class Physics {
     this.probe.origin = from;
     this.probe.dir = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
     return this.world.castRay(this.probe, 1, true, undefined, HIT.solid) !== null;
+  }
+
+  shaded(from: Vec3, sun: Vec3): boolean {
+    this.probe.origin = from;
+    this.probe.dir = sun;
+    return this.world.castRay(this.probe, SHADE_REACH, true, undefined, HIT.scenery) !== null;
   }
 
   ground(x: number, fromY: number, z: number, max = 60): Ground | null {

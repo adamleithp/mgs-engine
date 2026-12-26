@@ -7,7 +7,7 @@ export class Dive implements Activity {
   readonly mode = 'dive';
   readonly takesPresses = false;
   time = 0;
-  landed = false;
+  private landedAt: number | null = null;
   private readonly body: Body;
 
   constructor(body: Body) {
@@ -15,14 +15,22 @@ export class Dive implements Activity {
     body.stance = 'prone';
     body.drive(TUNING.diveSpeed);
     body.vel.y = TUNING.diveLift;
-    body.events.push({ type: 'dive' });
+    body.announce({ type: 'dive' });
+  }
+
+  get progress() {
+    return this.time / TUNING.diveTime;
+  }
+
+  get sinceLanding() {
+    return this.landedAt === null ? null : this.time - this.landedAt;
   }
 
   step(_cmd: Command, _hands: Hands, dt: number): Activity | null {
     const { body } = this;
     this.time += dt;
     body.fall(dt);
-    const drag = this.landed ? TUNING.diveDrag : TUNING.diveAirDrag;
+    const drag = this.landedAt !== null ? TUNING.diveDrag : TUNING.diveAirDrag;
     body.drive(this.wallAhead() ? 0 : Math.max(0, body.speed - drag * dt));
 
     const { delta, grounded } = body.push({ x: body.vel.x * dt, y: body.vel.y * dt, z: body.vel.z * dt });
@@ -47,8 +55,10 @@ export class Dive implements Activity {
 
   private touchDown() {
     const { body } = this;
-    if (!this.landed) body.events.push({ type: 'land', speed: Math.max(5, -body.vel.y) });
-    this.landed = true;
+    if (this.landedAt === null) {
+      this.landedAt = this.time;
+      body.announce({ type: 'land', speed: Math.max(5, -body.vel.y) });
+    }
     body.vel.y = 0;
     body.readSurface();
   }

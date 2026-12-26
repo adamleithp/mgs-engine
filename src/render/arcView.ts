@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { ITEMS } from '../engine/items';
 import type { Vec3 } from '../engine/math';
 import type { Arc, Throwing } from '../engine/throwing';
+
+type Impact = NonNullable<Arc['impact']>;
 
 const DOTS = 44;
 const RING_STEPS = 72;
@@ -60,7 +61,7 @@ export class ArcView {
     this.mark.visible = this.heard.visible = arc.impact !== null;
     if (!arc.impact) return;
     this.drawMark(arc.impact, eye, throwing.drawn);
-    this.drawEarshot(arc.impact.pos, ITEMS[throwing.selected].noise, height, eye);
+    this.drawEarshot(arc.impact, height, eye);
   }
 
   private drawPath(points: Arc['points'], eye: THREE.Vector3, ready: number) {
@@ -83,14 +84,14 @@ export class ArcView {
     this.dots.instanceMatrix.needsUpdate = true;
   }
 
-  private drawMark({ pos, normal }: NonNullable<Arc['impact']>, eye: THREE.Vector3, ready: number) {
+  private drawMark({ pos, normal }: Impact, eye: THREE.Vector3, ready: number) {
     this.normal.set(normal.x, normal.y, normal.z);
     this.mark.position.set(pos.x, pos.y, pos.z).addScaledVector(this.normal, -0.03);
     this.mark.quaternion.setFromUnitVectors(FORWARD, this.normal);
     this.mark.scale.setScalar(Math.max(1, this.mark.position.distanceTo(eye) * 0.08) * ready);
   }
 
-  private drawEarshot(at: Vec3, radius: number, height: (x: number, z: number) => number, eye: THREE.Vector3) {
+  private drawEarshot({ pos: at, heard: radius }: Impact, height: (x: number, z: number) => number, eye: THREE.Vector3) {
     const ring = this.heard.geometry.attributes.position;
     for (let i = 0; i < RING_STEPS; i++) {
       const a = (i / RING_STEPS) * Math.PI * 2;

@@ -68,13 +68,13 @@ export class Switcher {
   update(sim: Sim, dressing: boolean) {
     this.open.set(dressing);
     if (!dressing) return;
-    const previews = this.uniforms.map(({ id }) => sim.preview(id));
-    const best = Math.max(...previews);
-    this.uniforms.forEach((card, i) => {
-      card.value.set(`${Math.round(previews[i])}%`);
-      card.worn.set(card.id === sim.uniform);
-      card.best.set(previews[i] === best);
-    });
+    const previews = sim.camouflage.previews();
+    const best = Math.max(...Object.values(previews));
+    for (const { id, value, worn, best: isBest } of this.uniforms) {
+      value.set(`${Math.round(previews[id])}%`);
+      worn.set(id === sim.camouflage.uniform);
+      isBest.set(previews[id] === best);
+    }
     for (const { kind, count, held, none } of this.items) {
       const carried = sim.throwing.carried[kind];
       count.set(String(carried));
@@ -82,7 +82,7 @@ export class Switcher {
       none.set(carried === 0);
     }
     for (const part of CONCEALMENT_PARTS) {
-      const v = Math.round(sim.concealment.parts[part] ?? 0);
+      const v = Math.round(sim.camouflage.parts[part] ?? 0);
       this.parts[part].value.set(signed(v));
       this.parts[part].hidden.set(v === 0);
     }

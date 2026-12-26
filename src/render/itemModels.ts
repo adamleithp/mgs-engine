@@ -42,4 +42,4 @@ export function itemMesh(kind: ItemKind) {
   return m;
 }
 
-export const restingTilt = (kind: ItemKind) => (kind === 'bottle' || kind === 'tin' ? Math.PI / 2 : 0);
+export const RESTING_TILT: Readonly<Record<ItemKind, number>> = { rock: 0, brick: 0, bottle: Math.PI / 2, tin: Math.PI / 2 };

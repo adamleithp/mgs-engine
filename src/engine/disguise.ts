@@ -1,5 +1,5 @@
 import { LONG_AGO } from './math';
-import type { Command, Hands } from './player/command';
+import { withoutPresses, type Command, type Hands } from './player/command';
 import type { Player } from './player/player';
 
 export type DisguiseEvent = { type: 'disguise'; on: boolean } | { type: 'bleat' };
@@ -15,12 +15,13 @@ export class Disguise {
   worn = false;
   time = LONG_AGO;
   sinceBleat = LONG_AGO;
-  readonly events: DisguiseEvent[] = [];
   private readonly player: Player;
+  private readonly announce: (event: DisguiseEvent) => void;
   private bleatHeld = false;
 
-  constructor(player: Player) {
+  constructor(player: Player, announce: (event: DisguiseEvent) => void) {
     this.player = player;
+    this.announce = announce;
   }
 
   get convincing() {
@@ -30,11 +31,9 @@ export class Disguise {
   reset() {
     this.worn = this.bleatHeld = false;
     this.time = this.sinceBleat = LONG_AGO;
-    this.events.length = 0;
   }
 
   handle(cmd: Command, hands: Hands, dt: number): Command {
-    this.events.length = 0;
     this.time += dt;
     this.sinceBleat += dt;
     if (!this.worn) {
@@ -55,27 +54,23 @@ export class Disguise {
     this.worn = on;
     this.time = 0;
     this.bleatHeld = true;
-    this.events.push({ type: 'disguise', on });
+    this.announce({ type: 'disguise', on });
   }
 
   private graze(cmd: Command): Command {
     if (cmd.aim && !this.bleatHeld && this.sinceBleat >= DISGUISE_TUNING.bleatEvery) {
       this.sinceBleat = 0;
-      this.events.push({ type: 'bleat' });
+      this.announce({ type: 'bleat' });
     }
     this.bleatHeld = cmd.aim;
     const pace = cmd.sprint ? 1 : DISGUISE_TUNING.amble;
     return {
-      ...cmd,
+      ...withoutPresses(cmd),
       moveX: cmd.moveX * pace,
       moveY: cmd.moveY * pace,
       sprint: false,
       slow: false,
       aim: false,
-      crouch: false,
-      prone: false,
-      action: false,
-      interact: false,
     };
   }
 }

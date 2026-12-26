@@ -1,5 +1,5 @@
-import type { Level, Solid } from '../src/engine/world/level';
-import { idleCommand, type Command } from '../src/engine/player/command';
+import type { Level, PatrolRoute, Solid } from '../src/engine/world/level';
+import { idleCommand, withoutPresses, type Command } from '../src/engine/player/command';
 import { pureGround } from '../src/engine/surface';
 import { Sim } from '../src/engine/sim';
 
@@ -32,12 +32,17 @@ export const field = (over: Partial<Level> = {}): Level => ({
   ...over,
 });
 
+export const standingGuard = (x: number, z: number, looks: 'away' | 'here' = 'away'): PatrolRoute => [
+  { x, z, wait: 999 },
+  { x, z: z + (looks === 'away' ? 0.1 : -0.1), wait: 999 },
+];
+
 export const cmd = (over: Partial<Command> = {}): Command => ({ ...idleCommand(), ...over });
 
 export function hold(sim: Sim, over: Partial<Command>, seconds: number, each?: () => void) {
   const n = Math.round(seconds * 60);
   for (let i = 0; i < n; i++) {
-    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false, interact: false, disguise: false, cancel: false }));
+    sim.step(i === 0 ? cmd(over) : withoutPresses(cmd(over)));
     each?.();
   }
 }

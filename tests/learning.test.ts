@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { standingOrders } from '../src/engine/guards/orders';
 import { brief, learn, LEARNING, NO_EXPERIENCE, type Experience, type RunReport } from '../src/engine/learning';
 import { dist2d } from '../src/engine/math';
-import { Sim } from '../src/engine/sim';
+import { Sim, TICK } from '../src/engine/sim';
 import { valley } from '../src/game/valley/valley';
-import { field, hold } from './helpers';
+import { field, hold, standingGuard } from './helpers';
 
 const run = (over: Partial<RunReport> = {}): RunReport => ({ seconds: 100, trail: [], spottedAt: [], lured: 0, crawled: 0, disguised: 0, ...over });
 const after = (n: number, r: RunReport, from: Experience = NO_EXPERIENCE) => {
@@ -108,11 +108,13 @@ describe('within one run', () => {
   });
 
   it('a wary guard ignores a far-off landing that an ordinary one checks', async () => {
-    const patrols = [[{ x: 0, z: 20, wait: 999 }, { x: 0, z: 20.1, wait: 999 }]];
+    const carrying = { brick: 1 };
+    const { pos, heard } = (await Sim.create(field({ carrying }))).throwing.predict(0, 0, TICK).impact!;
+    const patrols = [standingGuard(pos.x + heard * 0.75, pos.z)];
     for (const [earshot, state] of [[1, 'curious'], [0.5, 'patrol']] as const) {
-      const sim = await Sim.create(field({ patrols }), { ...standingOrders(patrols), guards: [{ route: patrols[0], earshot, combing: 0 }] });
-      sim.makeNoise({ pos: { x: 12, y: 0, z: 20 }, radius: 17, source: 'object' });
-      hold(sim, {}, 0.1);
+      const sim = await Sim.create(field({ patrols, carrying }), { ...standingOrders(patrols), guards: [{ route: patrols[0], earshot, combing: 0 }] });
+      hold(sim, { aim: true }, 0.5);
+      hold(sim, {}, 2);
       expect(sim.guards[0].state).toBe(state);
     }
   });

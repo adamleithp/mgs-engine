@@ -1,7 +1,6 @@
 import { angleDelta, yawOf } from '../math';
 import { LOWNESS, type Stance } from '../stance';
 import type { Surface } from '../surface';
-import type { Physics } from '../world/physics';
 import type { Activity, Mode } from './activity';
 import { Body } from './body';
 import { wishOf, type Command, type Hands } from './command';
@@ -15,10 +14,6 @@ import { TUNING } from './tuning';
 export class Player extends Body {
   private readonly locomotion = new Locomotion(this);
   private activity: Activity = this.locomotion;
-
-  constructor(physics: Physics) {
-    super(physics);
-  }
 
   get mode(): Mode {
     return this.activity.mode;
@@ -56,7 +51,6 @@ export class Player extends Body {
   }
 
   step(cmd: Command, hands: Hands, dt: number) {
-    this.events.length = 0;
     this.landing = Math.max(0, this.landing - dt * 2.2);
     this.locomotion.rest(dt);
 

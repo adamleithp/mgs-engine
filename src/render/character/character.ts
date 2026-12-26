@@ -4,7 +4,7 @@ import { angleDelta, clamp, clamp01, damp, smoothstep, type Vec3 } from '../../e
 import { Clothing } from './clothing';
 import { CharacterModel, type CharacterKind } from './model';
 import { PoseSolver } from './poseSolver';
-import type { PoseInput } from './poseInput';
+import type { DivePhase, PoseInput } from './poseInput';
 import { BIND, BONES } from './skeleton';
 
 export type Floor = (x: number, fromY: number, z: number, body: Vec3) => number | null;
@@ -21,7 +21,7 @@ export interface CharacterView {
   landing: number;
   airborne: boolean;
   pressed: boolean;
-  dive: number | null;
+  dive: DivePhase | null;
   aiming: boolean;
   peering: boolean;
   sinceThrow: number;
@@ -32,6 +32,7 @@ export interface CharacterView {
 
 const ROLL_RADIUS = 0.2;
 const SUDDEN_DROP = 0.8;
+const SETTLES_IN = 0.36;
 const FORWARD = { x: 0, z: 1 };
 
 export class Character {
@@ -141,7 +142,7 @@ export class Character {
   }
 
   private lieAlongSlope(view: CharacterView, dt: number) {
-    const lying = view.vault ? 0 : smoothstep(1.2, 2, view.lowness) * (view.dive === null ? 1 : smoothstep(0.45, 0.8, view.dive));
+    const lying = view.vault ? 0 : smoothstep(1.2, 2, view.lowness) * (view.dive === null ? 1 : smoothstep(0, SETTLES_IN, view.dive.sinceLanding ?? 0));
     const { floor } = this.input;
     const slope = lying > 0 ? Math.atan2(floor(0, -0.65) - floor(0, 0.65), 1.3) * lying : 0;
     const bank = lying > 0 ? Math.atan2(floor(0.3, 0) - floor(-0.3, 0), 0.6) * lying : 0;

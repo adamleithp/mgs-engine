@@ -1,6 +1,10 @@
 import type { Vec3 } from '../math';
+import { tabulate } from '../tabulate';
 
-export interface Command {
+export const PRESSES = ['crouch', 'prone', 'action', 'interact', 'disguise', 'cancel'] as const;
+export type Press = (typeof PRESSES)[number];
+
+export interface Command extends Record<Press, boolean> {
   moveX: number;
   moveY: number;
   yaw: number;
@@ -8,13 +12,12 @@ export interface Command {
   aim: boolean;
   sprint: boolean;
   slow: boolean;
-  crouch: boolean;
-  prone: boolean;
-  action: boolean;
-  interact: boolean;
-  disguise: boolean;
-  cancel: boolean;
 }
+
+const UNPRESSED = tabulate(PRESSES, () => false);
+
+export const anyPress = (cmd: Command) => PRESSES.some((press) => cmd[press]);
+export const withoutPresses = (cmd: Command): Command => ({ ...cmd, ...UNPRESSED });
 
 export const idleCommand = (yaw = 0): Command => ({
   moveX: 0,
@@ -24,12 +27,7 @@ export const idleCommand = (yaw = 0): Command => ({
   aim: false,
   sprint: false,
   slow: false,
-  crouch: false,
-  prone: false,
-  action: false,
-  interact: false,
-  disguise: false,
-  cancel: false,
+  ...UNPRESSED,
 });
 
 export type Hands = 'free' | 'aiming' | 'full';

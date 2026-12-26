@@ -119,7 +119,7 @@ export class Traverse implements Activity {
     this.plan = plan;
     body.facing = yawOf(plan.to.x - plan.from.x, plan.to.z - plan.from.z);
     body.stop();
-    body.events.push({ type: 'traverse', kind: plan.kind });
+    body.announce({ type: 'traverse', kind: plan.kind });
   }
 
   get progress() {

@@ -1,7 +1,5 @@
-import type { Command } from '../../engine/player/command';
+import { idleCommand, PRESSES, type Command, type Press } from '../../engine/player/command';
 
-const PRESSES = ['crouch', 'prone', 'action', 'interact', 'disguise', 'cancel'] as const;
-type Press = (typeof PRESSES)[number];
 const HOLDS = ['aim', 'zoom', 'sprint'] as const;
 export type Hold = (typeof HOLDS)[number];
 export type Shortcut = 'sense' | 'shoulder' | 'pause' | 'debug' | 'nextUniform' | 'previousUniform' | 'nextItem' | 'previousItem';
@@ -114,21 +112,14 @@ export class Controls {
       y += s.y;
     }
     const tooFar = Math.max(1, Math.hypot(x, y));
-    const command = {
-      moveX: x / tooFar,
-      moveY: y / tooFar,
-      yaw,
-      pitch,
-      aim: this.holding('aim'),
-      sprint: this.holding('sprint'),
-      slow: this.slow,
-      crouch: this.pressed.has('crouch'),
-      prone: this.pressed.has('prone'),
-      action: this.pressed.has('action'),
-      interact: this.pressed.has('interact'),
-      disguise: this.pressed.has('disguise'),
-      cancel: this.pressed.has('cancel'),
-    };
+    const command = idleCommand(yaw);
+    command.pitch = pitch;
+    command.moveX = x / tooFar;
+    command.moveY = y / tooFar;
+    command.aim = this.holding('aim');
+    command.sprint = this.holding('sprint');
+    command.slow = this.slow;
+    for (const press of this.pressed) command[press] = true;
     this.pressed.clear();
     return command;
   }

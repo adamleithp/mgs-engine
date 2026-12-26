@@ -33,7 +33,7 @@ function stage(s) {
     g.pos.z = s.z + Math.cos(s.yaw) * s.guardAhead;
     g.facing = s.yaw + (s.facingYou ? Math.PI : 2.6);
   }
-  if (s.wear) sim.wear(s.wear);
+  if (s.wear) sim.camouflage.wear(s.wear);
   Object.assign(sim.throwing.carried, s.give);
   if (s.item) sim.hold(s.item);
   if (s.beside) {
@@ -55,7 +55,7 @@ function stage(s) {
     let fresh = true;
     input.command = () => {
       const c = { ...command.call(input, s.yaw, rig.pitch), ...over };
-      if (!fresh) Object.assign(c, { crouch: false, prone: false, action: false, interact: false, disguise: false });
+      if (!fresh) Object.assign(c, { crouch: false, prone: false, action: false, interact: false, disguise: false, cancel: false });
       fresh = false;
       return c;
     };

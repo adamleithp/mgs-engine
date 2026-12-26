@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Flying, Pickup, Throwing } from '../engine/throwing';
-import { itemMesh, restingTilt } from './itemModels';
+import { itemMesh, RESTING_TILT } from './itemModels';
 import { drawnTexture } from './textures/canvas';
 
 const GLINT = { reach: 18, fade: 5, near: 0.62, far: 0.34 };
@@ -49,7 +49,7 @@ class LyingItem extends THREE.Group {
   constructor(p: Pickup, material: THREE.SpriteMaterial) {
     super();
     const mesh = itemMesh(p.kind);
-    mesh.rotation.set(0, p.pos.x * 7 + p.pos.z * 3, restingTilt(p.kind));
+    mesh.rotation.set(0, p.pos.x * 7 + p.pos.z * 3, RESTING_TILT[p.kind]);
     this.glint = new THREE.Sprite(material);
     this.glint.position.y = 0.06;
     this.add(mesh, this.glint);

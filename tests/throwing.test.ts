@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CARRY_LIMIT, ITEM_KINDS } from '../src/engine/items';
+import { PRESSES } from '../src/engine/player/command';
 import type { SimEvent } from '../src/engine/sim';
 import { Sim, TICK } from '../src/engine/sim';
 import { valley } from '../src/game/valley/valley';
-import { block, field, hold } from './helpers';
+import { block, field, hold, standingGuard } from './helpers';
 
 const make = (over = {}) => Sim.create(field({ carrying: { rock: 3 }, ...over }));
-const guardAt = (x: number, z: number) => ([{ x, z, wait: 999 }, { x, z: z + 0.1, wait: 999 }]);
 
 function collect(sim: Sim) {
   const all: SimEvent[] = [];
@@ -48,7 +48,7 @@ describe('throwing', () => {
     expect(sim.throwing.carried.rock).toBe(1);
   });
 
-  it.each(['cancel', 'crouch', 'prone', 'action', 'interact'] as const)('%s backs out, does nothing else, and needs a fresh press', async (button) => {
+  it.each(PRESSES)('%s backs out, does nothing else, and needs a fresh press', async (button) => {
     const sim = await make();
     hold(sim, { aim: true }, 0.6);
     hold(sim, { aim: true, [button]: true }, 1);
@@ -110,8 +110,8 @@ describe('picking up', () => {
 });
 
 describe('distraction', () => {
-  it('draws a guard to where it lands, away from you', async () => {
-    const sim = await Sim.create(field({ carrying: { brick: 1 }, patrols: [guardAt(14, 18)], solids: [block(8, 8, 26, 1.1, 0.4)] }));
+  it('draws a guard to where it lands, away from you, and then they go back to their round', async () => {
+    const sim = await Sim.create(field({ carrying: { brick: 1 }, patrols: [standingGuard(14, 18)], solids: [block(8, 8, 26, 1.1, 0.4)] }));
     sim.player.setStance('prone');
     hold(sim, { aim: true, yaw: 0 }, 1.2);
     const goal = sim.throwing.predict(0, 0, TICK).impact!.pos;
@@ -119,12 +119,13 @@ describe('distraction', () => {
     expect(sim.guards[0].state).toBe('curious');
     hold(sim, {}, 14);
     expect(Math.hypot(sim.guards[0].pos.x - goal.x, sim.guards[0].pos.z - goal.z)).toBeLessThan(3.5);
-    expect(sim.timesSpotted).toBe(0);
+    hold(sim, {}, 20);
+    expect([sim.guards[0].state, sim.timesSpotted]).toEqual(['patrol', 0]);
   });
 
   it('a direct hit makes them look for whoever threw it', async () => {
-    const sim = await Sim.create(field({ carrying: { rock: 5 }, patrols: [guardAt(0, 9)], foliage: () => 1 }));
-    sim.wear('strawgrass');
+    const sim = await Sim.create(field({ carrying: { rock: 5 }, patrols: [standingGuard(0, 9)], foliage: () => 1 }));
+    sim.camouflage.wear('strawgrass');
     sim.guards[0].facing = 0;
     let pitch = 0;
     for (let p = -0.4; p < 0.6; p += 0.01) {
@@ -141,7 +142,7 @@ describe('distraction', () => {
 
 describe('soldiers you have seen', () => {
   it('are remembered once in view, not before, and forgotten on a restart', async () => {
-    const sim = await Sim.create(field({ patrols: [guardAt(0, 20), guardAt(0, -20), guardAt(25, 20)], solids: [block(16, 13, 8, 4, 0.4)] }));
+    const sim = await Sim.create(field({ patrols: [standingGuard(0, 20), standingGuard(0, -20), standingGuard(25, 20)], solids: [block(16, 13, 8, 4, 0.4)] }));
     hold(sim, {}, 0.2);
     expect(sim.guards.map((g) => g.known)).toEqual([true, false, false]);
     hold(sim, { yaw: Math.PI }, 0.2);

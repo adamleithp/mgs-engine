@@ -48,21 +48,21 @@ export class DebugView {
       const cone = this.cones[i];
       cone.position.set(g.pos.x, g.pos.y + 0.5, g.pos.z);
       cone.rotation.y = g.heading;
-      cone.scale.setScalar(sightRange(g, { hidden: sim.hidden, lowness: player.lowness }));
+      cone.scale.setScalar(sightRange(g, { hidden: sim.camouflage.hidden, lowness: player.lowness }));
       cone.material.color.set(g.seeing ? SEEING : UNAWARE);
     });
     this.text.textContent = this.report(sim, frameMs);
   }
 
-  private report({ player: p, concealment, hidden, spottedFrom, guards }: Sim, frameMs: number) {
+  private report({ player: p, camouflage, guards }: Sim, frameMs: number) {
     return [
       `frame    ${frameMs.toFixed(1)} ms`,
       `mode     ${p.mode} / ${p.stance} (${p.lowness.toFixed(2)})`,
       `speed    ${p.speed.toFixed(2)} m/s`,
       `position ${p.pos.x.toFixed(1)}, ${p.pos.y.toFixed(1)}, ${p.pos.z.toFixed(1)}`,
       `surface  ${p.surface}`,
-      ...Object.entries(concealment.parts).map(([part, v]) => `${part.padEnd(9)}${v.toFixed(0)}`),
-      `hidden   ${hidden.toFixed(0)}%  seen from ${spottedFrom.toFixed(1)} m`,
+      ...Object.entries(camouflage.parts).map(([part, v]) => `${part.padEnd(9)}${v.toFixed(0)}`),
+      `hidden   ${camouflage.hidden.toFixed(0)}%  seen from ${camouflage.seenFrom.toFixed(1)} m`,
       ...guards.map((g) => `guard ${g.id + 1}  ${g.state} ${(g.notice * 100).toFixed(0)}%`),
     ].join('\n');
   }

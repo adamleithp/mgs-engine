@@ -1,5 +1,6 @@
 import { approach, createRng, dist2d, yawOf, type Vec3 } from '../math';
 import { tabulate } from '../tabulate';
+import type { Noise } from '../noise';
 import type { Point } from '../world/level';
 import type { NavGrid } from '../world/nav';
 import type { Physics } from '../world/physics';
@@ -10,12 +11,6 @@ import { Walker, type Pace } from './walker';
 
 const GUARD_STATES = ['patrol', 'curious', 'doubletake', 'search', 'alert'] as const;
 type GuardState = (typeof GUARD_STATES)[number];
-
-export interface Noise {
-  pos: Vec3;
-  radius: number;
-  source: 'player' | 'object' | 'bleat';
-}
 
 export type GuardEvent = { type: 'curious' | 'doubletake' | 'slipped' | 'alert' | 'lost' | 'calm'; guard: number };
 
@@ -56,6 +51,7 @@ export class Guard implements Watcher {
   private readonly walker: Walker;
   private readonly physics: Physics;
   private readonly nav: NavGrid;
+  private readonly announce: (event: GuardEvent) => void;
   private orders: GuardOrders;
   private duty: Duty = { state: 'patrol', pause: 0 };
   private leg = 0;
@@ -63,7 +59,8 @@ export class Guard implements Watcher {
   private rng: () => number;
   private headClock = 0;
 
-  constructor(id: number, orders: GuardOrders, physics: Physics, nav: NavGrid) {
+  constructor(id: number, orders: GuardOrders, physics: Physics, nav: NavGrid, announce: (event: GuardEvent) => void) {
+    this.announce = announce;
     this.id = id;
     this.orders = orders;
     this.physics = physics;
@@ -134,14 +131,14 @@ export class Guard implements Watcher {
     this.headClock = this.rng() * 10;
   }
 
-  hear(n: Noise, events: GuardEvent[]): boolean {
+  hear(n: Noise): boolean {
     if (this.state === 'alert' || this.state === 'doubletake') return false;
     const radius = n.source === 'object' ? n.radius * this.orders.earshot : n.radius;
     const d = dist2d(this.pos, n.pos);
     if (d > radius) return false;
     this.remember(n.pos);
     this.notice = Math.max(this.notice, GUARD_TUNING.curiousAt + 0.01 + 0.2 * (1 - d / radius));
-    if (this.state === 'patrol') this.become({ state: 'curious', time: 0, unseen: 0 }, events);
+    if (this.state === 'patrol') this.become({ state: 'curious', time: 0, unseen: 0 });
     else {
       if (this.duty.state === 'curious' || this.duty.state === 'search') this.duty.time = 0;
       this.walker.forgetPath();
@@ -149,14 +146,14 @@ export class Guard implements Watcher {
     return true;
   }
 
-  feel(blowFrom: Vec3, events: GuardEvent[]) {
-    this.hear({ pos: blowFrom, radius: Infinity, source: 'player' }, events);
+  feel(blowFrom: Vec3) {
+    this.hear({ pos: blowFrom, radius: Infinity, source: 'player' });
   }
 
-  call(at: Point, events: GuardEvent[]) {
+  call(at: Point) {
     if (this.state === 'alert') return;
     this.remember(at);
-    this.become({ state: 'search', time: 0, pause: 0 }, events);
+    this.become({ state: 'search', time: 0, pause: 0 });
   }
 
   private remember(p: Point) {
@@ -164,7 +161,7 @@ export class Guard implements Watcher {
     this.lastKnown.z = p.z;
   }
 
-  private become(duty: Duty, events: GuardEvent[]) {
+  private become(duty: Duty) {
     const from = this.state;
     if (duty.state === from) return;
     this.duty = duty;
@@ -172,7 +169,7 @@ export class Guard implements Watcher {
     if (duty.state === 'patrol') this.convinced = false;
     if (duty.state === 'alert') this.notice = 1;
     const type = this.announcement(from, duty.state);
-    if (type) events.push({ type, guard: this.id });
+    if (type) this.announce({ type, guard: this.id });
   }
 
   private announcement(from: GuardState, to: GuardState): GuardEvent['type'] | null {
@@ -182,13 +179,13 @@ export class Guard implements Watcher {
     return to;
   }
 
-  step(dt: number, target: Target, events: GuardEvent[]) {
+  step(dt: number, target: Target) {
     const seen = perceive(this, target, this.physics);
     this.seeing = seen > 0;
     this.weigh(seen, target, dt);
-    this.react(events);
+    this.react();
     this.headClock += dt;
-    const { goal, look } = this.act(dt, events);
+    const { goal, look } = this.act(dt);
     this.look = approach(this.look, look, HEAD_TURN * dt);
     if (this.walker.step(goal, PACES[this.state], dt) === 'no-way') this.giveUpOnGoal();
   }
@@ -206,31 +203,31 @@ export class Guard implements Watcher {
     else this.notice = Math.max(state === 'search' ? 0.3 : 0.6, this.notice - GUARD_TUNING.cooling * dt);
   }
 
-  private react(events: GuardEvent[]) {
+  private react() {
     const { state } = this;
     if (state === 'alert' || state === 'doubletake') return;
     if (this.notice >= 1) {
       const doubting = state !== 'search' && !this.convinced;
       this.convinced = true;
-      this.become(doubting ? { state: 'doubletake', time: 0, unseen: 0 } : { state: 'alert', unseen: 0 }, events);
+      this.become(doubting ? { state: 'doubletake', time: 0, unseen: 0 } : { state: 'alert', unseen: 0 });
     } else if (state === 'patrol' && this.notice >= GUARD_TUNING.curiousAt) {
-      this.become({ state: 'curious', time: 0, unseen: 0 }, events);
+      this.become({ state: 'curious', time: 0, unseen: 0 });
     }
   }
 
-  private act(dt: number, events: GuardEvent[]): Intent {
+  private act(dt: number): Intent {
     const { duty } = this;
     switch (duty.state) {
       case 'patrol':
         return this.patrol(duty, dt);
       case 'curious':
-        return this.investigate(duty, dt, events);
+        return this.investigate(duty, dt);
       case 'doubletake':
-        return this.lookTwice(duty, dt, events);
+        return this.lookTwice(duty, dt);
       case 'alert':
-        return this.chase(duty, dt, events);
+        return this.chase(duty, dt);
       case 'search':
-        return this.search(duty, dt, events);
+        return this.search(duty, dt);
     }
   }
 
@@ -255,7 +252,7 @@ export class Guard implements Watcher {
     this.walker.forgetPath();
   }
 
-  private investigate(duty: DutyOf<'curious'>, dt: number, events: GuardEvent[]): Intent {
+  private investigate(duty: DutyOf<'curious'>, dt: number): Intent {
     duty.time += dt;
     if (duty.time < GUARD_TUNING.stareBeforeWalking) {
       this.walker.face(this.lastKnown, 3.2 * dt);
@@ -265,38 +262,38 @@ export class Guard implements Watcher {
     if (stillGoing) return { goal: this.lastKnown, look: 0 };
     if (!this.seeing) duty.unseen += dt;
     const look = this.sway(1.3, 1.1);
-    if (duty.unseen > GUARD_TUNING.calmAfter) this.become({ state: 'patrol', pause: 0 }, events);
+    if (duty.unseen > GUARD_TUNING.calmAfter) this.become({ state: 'patrol', pause: 0 });
     return { goal: null, look };
   }
 
-  private lookTwice(duty: DutyOf<'doubletake'>, dt: number, events: GuardEvent[]): Intent {
+  private lookTwice(duty: DutyOf<'doubletake'>, dt: number): Intent {
     duty.time += dt;
     duty.unseen = this.seeing ? 0 : duty.unseen + dt;
     this.walker.face(this.lastKnown, 6 * dt);
     const outOfTime = duty.time >= GUARD_TUNING.doubleTake;
-    if (outOfTime && this.seeing) this.become({ state: 'alert', unseen: 0 }, events);
+    if (outOfTime && this.seeing) this.become({ state: 'alert', unseen: 0 });
     else if (outOfTime || duty.unseen >= GUARD_TUNING.slipAfter) {
       this.notice = GUARD_TUNING.slipNotice;
-      this.become({ state: 'curious', time: 0, unseen: 0 }, events);
+      this.become({ state: 'curious', time: 0, unseen: 0 });
     }
     return STAND;
   }
 
-  private chase(duty: DutyOf<'alert'>, dt: number, events: GuardEvent[]): Intent {
+  private chase(duty: DutyOf<'alert'>, dt: number): Intent {
     duty.unseen = this.seeing ? 0 : duty.unseen + dt;
     if (duty.unseen > GUARD_TUNING.loseAfter) {
-      this.become({ state: 'search', time: 0, pause: 0 }, events);
+      this.become({ state: 'search', time: 0, pause: 0 });
       return STAND;
     }
     if (this.seeing) this.walker.face(this.lastKnown, 6 * dt);
     return this.walker.distanceTo(this.lastKnown) > ARRIVED.chase ? { goal: this.lastKnown, look: 0 } : STAND;
   }
 
-  private search(duty: DutyOf<'search'>, dt: number, events: GuardEvent[]): Intent {
+  private search(duty: DutyOf<'search'>, dt: number): Intent {
     duty.time += dt;
     if (duty.time > GUARD_TUNING.searchFor) {
       this.notice = 0;
-      this.become({ state: 'patrol', pause: 0 }, events);
+      this.become({ state: 'patrol', pause: 0 });
       return STAND;
     }
     if (duty.pause > 0) {

@@ -4,6 +4,11 @@ import type { ItemKind } from '../../engine/items';
 type Tone = readonly [type: BiquadFilterType, frequency: number, q: number, length: number];
 type Note = readonly [frequency: number, at: number];
 
+interface Impact {
+  readonly thumps: readonly (readonly [tone: Tone, volume: number])[];
+  readonly ring?: { readonly notes: readonly Note[]; readonly volume: number; readonly length: number };
+}
+
 const FOOTSTEPS: Readonly<Record<Surface, Tone>> = {
   grass: ['bandpass', 1500, 0.6, 0.13],
   leaves: ['highpass', 2300, 0.5, 0.17],
@@ -12,6 +17,15 @@ const FOOTSTEPS: Readonly<Record<Surface, Tone>> = {
   rock: ['bandpass', 900, 0.9, 0.08],
   concrete: ['bandpass', 700, 1, 0.07],
   metal: ['bandpass', 1200, 6, 0.2],
+};
+const IMPACTS: Readonly<Record<ItemKind, Impact>> = {
+  rock: { thumps: [[['bandpass', 1300, 3, 0.07], 0.7], [['lowpass', 320, 1, 0.1], 0.6]] },
+  brick: { thumps: [[['lowpass', 260, 1.2, 0.17], 0.95], [['bandpass', 950, 1.6, 0.1], 0.6]] },
+  bottle: {
+    thumps: [[['highpass', 4200, 1, 0.28], 0.6]],
+    ring: { notes: [[2637, 0], [3520, 0.02], [4186, 0.05], [3136, 0.09]], volume: 0.09, length: 0.22 },
+  },
+  tin: { thumps: [], ring: { notes: [[830, 0], [1245, 0], [2090, 0.008]], volume: 0.13, length: 0.2 } },
 };
 const NOISE_SECONDS = 2;
 const SILENCE = 0.0001;
@@ -131,17 +145,10 @@ export class Sound {
   }
 
   impact(kind: ItemKind, near: number, hard: number) {
-    const v = near * (0.25 + 0.75 * hard);
-    if (kind === 'rock') {
-      this.burst('bandpass', 1300, 3, v * 0.7, 0.07);
-      this.burst('lowpass', 320, 1, v * 0.6, 0.1);
-    } else if (kind === 'brick') {
-      this.burst('lowpass', 260, 1.2, v * 0.95, 0.17);
-      this.burst('bandpass', 950, 1.6, v * 0.6, 0.1);
-    } else if (kind === 'bottle') {
-      this.burst('highpass', 4200, 1, v * 0.6, 0.28);
-      this.tones([[2637, 0], [3520, 0.02], [4186, 0.05], [3136, 0.09]], 'triangle', v * 0.09, 0.22);
-    } else this.tones([[830, 0], [1245, 0], [2090, 0.008]], 'triangle', v * 0.13, 0.2);
+    const volume = near * (0.25 + 0.75 * hard);
+    const { thumps, ring } = IMPACTS[kind];
+    for (const [[type, frequency, q, length], share] of thumps) this.burst(type, frequency, q, volume * share, length);
+    if (ring) this.tones(ring.notes, 'triangle', volume * ring.volume, ring.length);
   }
 
   sense(on: boolean) {

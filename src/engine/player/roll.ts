@@ -14,7 +14,7 @@ export class Roll implements Activity {
   constructor(body: Body, side: number) {
     this.body = body;
     this.side = side;
-    body.events.push({ type: 'roll' });
+    body.announce({ type: 'roll' });
   }
 
   get progress() {

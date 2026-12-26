@@ -41,7 +41,10 @@ function play(sim: Sim, opts: { careful: boolean; route: readonly Leg[] }) {
       path = [];
       continue;
     }
-    if (opts.careful && t % 10 === 0) sim.wear([...UNIFORM_IDS].sort((a, b) => sim.preview(b) - sim.preview(a))[0]);
+    if (opts.careful && t % 10 === 0) {
+      const hidden = sim.camouflage.previews();
+      sim.camouflage.wear([...UNIFORM_IDS].sort((a, b) => hidden[b] - hidden[a])[0]);
+    }
     const worry = Math.max(...sim.guards.map((g) => (p.distanceTo(g.pos) < 26 ? g.notice : 0)));
     const near = Math.min(...sim.guards.map((g) => p.distanceTo(g.pos)));
     const want = !opts.careful ? 'stand' : legs[0].crawl || worry > 0.05 || near < 13 ? 'prone' : 'crouch';

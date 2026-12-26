@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeConcealment, sightDistance, UNIFORM_IDS, UNIFORMS, type ConcealmentInput } from '../src/engine/concealment';
 import { SURFACES } from '../src/engine/surface';
 import { Sim } from '../src/engine/sim';
-import { block, field, hold } from './helpers';
+import { block, field, hold, standingGuard } from './helpers';
 
 const base: ConcealmentInput = {
   uniform: 'fieldcoat',
@@ -75,19 +75,41 @@ describe('changing uniform', () => {
     for (const go of moments) {
       go();
       for (const u of UNIFORM_IDS) {
-        const promised = sim.preview(u);
-        sim.wear(u);
-        expect(sim.uniform).toBe(u);
-        expect(computeConcealment(sim.concealmentInput()).hidden).toBeCloseTo(promised, 6);
+        const promised = sim.camouflage.previews()[u];
+        sim.camouflage.wear(u);
+        sim.camouflage.reset();
+        expect(sim.camouflage.uniform).toBe(u);
+        expect(sim.camouflage.hidden).toBeCloseTo(promised, 6);
       }
     }
     hold(sim, {}, 3);
-    expect(sim.hidden).toBeCloseTo(sim.concealment.hidden, 1);
+    expect(sim.camouflage.hidden).toBeCloseTo(sim.camouflage.previews()[sim.camouflage.uniform], 1);
+  });
+});
+
+describe('shade', () => {
+  it('comes from a tree between you and the sun, or a roof, and is not lost on the dial', async () => {
+    const canopies = [{ pos: { x: 6, y: 8, z: 0 }, radius: 2 }];
+    const roof = [block(20, 0, 4, 0.2, 4, 3)];
+    const sim = await Sim.create(field({ canopies, solids: roof }));
+    const shadeAt = (x: number, z: number) => {
+      sim.player.place(x, z, 0);
+      hold(sim, {}, 0.1);
+      return sim.camouflage.parts.shade ?? 0;
+    };
+    expect(shadeAt(0, 0)).toBeGreaterThan(0);
+    expect(shadeAt(0, 6)).toBe(0);
+    expect(shadeAt(12, 0)).toBe(0);
+    sim.camouflage.wear('dusk');
+    hold(sim, {}, 0.1);
+    const { dusk, fieldcoat } = sim.camouflage.previews();
+    expect(dusk).toBeLessThan(fieldcoat);
+    expect(shadeAt(0, 0)).toBeGreaterThan(20);
   });
 });
 
 describe('guards', () => {
-  const watcher = (z: number, over = {}) => field({ patrols: [[{ x: 0, z, wait: 999 }, { x: 0, z: z - 0.1, wait: 999 }]], ...over });
+  const watcher = (z: number, over = {}) => field({ patrols: [standingGuard(0, z, 'here')], ...over });
 
   it('spot a runner in the open, and miss someone prone in matching grass at the same distance', async () => {
     const open = await Sim.create(watcher(20));
@@ -95,7 +117,7 @@ describe('guards', () => {
     expect(open.guards[0].state).not.toBe('patrol');
 
     const low = await Sim.create(watcher(20, { foliage: () => 1 }));
-    low.wear('strawgrass');
+    low.camouflage.wear('strawgrass');
     low.player.setStance('prone');
     hold(low, {}, 10);
     expect(low.guards[0].state).toBe('patrol');
@@ -106,22 +128,9 @@ describe('guards', () => {
     const walled = await Sim.create(watcher(14, { solids: [block(0, 7, 20, 3, 0.4)] }));
     hold(walled, {}, 5);
     expect(walled.guards[0].notice).toBe(0);
-    const behind = await Sim.create(field({ patrols: [[{ x: 0, z: 14, wait: 999 }, { x: 0, z: 14.1, wait: 999 }]] }));
+    const behind = await Sim.create(field({ patrols: [standingGuard(0, 14)] }));
     hold(behind, {}, 5);
     expect(behind.guards[0].notice).toBe(0);
-  });
-
-  it('go and look at a noise, which is how thrown distractions will work', async () => {
-    const sim = await Sim.create(
-      field({ patrols: [[{ x: 0, z: 30, wait: 999 }, { x: 0, z: 30.1, wait: 999 }]], solids: [block(0, 15, 60, 3, 0.4)] }),
-    );
-    sim.makeNoise({ pos: { x: 10, y: 0, z: 30 }, radius: 18, source: 'object' });
-    hold(sim, {}, 0.1);
-    expect(sim.guards[0].state).toBe('curious');
-    hold(sim, {}, 9);
-    expect(Math.hypot(sim.guards[0].pos.x - 10, sim.guards[0].pos.z - 30)).toBeLessThan(2.5);
-    hold(sim, {}, 20);
-    expect(sim.guards[0].state).toBe('patrol');
   });
 
   it('chase, catch, and can be restarted', async () => {
@@ -147,11 +156,13 @@ describe('guards', () => {
     expect(sim.guards[0].state).toBe('patrol');
   });
 
-  it('announces a change of clothes on the next tick, exactly once', async () => {
-    const sim = await Sim.create(field());
-    sim.wear('scree');
+  it('announces what happens between ticks on the next one, exactly once', async () => {
+    const sim = await Sim.create(field({ carrying: { rock: 1 } }));
+    hold(sim, { aim: true }, 0.5);
+    sim.camouflage.wear('scree');
+    sim.hold('tin');
     const seen: string[] = [];
     hold(sim, {}, 0.1, () => seen.push(...sim.events.map((e) => e.type)));
-    expect(seen.filter((t) => t === 'uniform')).toHaveLength(1);
+    expect(seen).toEqual(['uniform', 'cancel']);
   });
 });

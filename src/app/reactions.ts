@@ -1,4 +1,4 @@
-import { ITEMS } from '../engine/items';
+import { ITEMS, type ItemKind } from '../engine/items';
 import type { Sim, SimEvent } from '../engine/sim';
 import type { CameraRig } from '../render/cameraRig';
 import type { WorldView } from '../render/worldView';
@@ -19,6 +19,14 @@ interface Senses {
 
 const HEARD_ACROSS = 45;
 const DIVE_CHEST = 0.45;
+const CHIPS_ABOVE = 5;
+const SHARDS = 22;
+const DEBRIS: Readonly<Record<ItemKind, { colour: string; chips: number }>> = {
+  rock: { colour: '#8f8b80', chips: 0 },
+  brick: { colour: '#a4553a', chips: 7 },
+  bottle: { colour: '#9cc7a2', chips: 0 },
+  tin: { colour: '#c3c0b4', chips: 0 },
+};
 
 export function createReactions({ sim, world, rig, hud, sound, endRun }: Senses) {
   const { player } = sim;
@@ -42,9 +50,10 @@ export function createReactions({ sim, world, rig, hud, sound, endRun }: Senses)
     empty: ({ kind }) => hud.say(`No ${ITEMS[kind].plural}. Look for a glint on the ground.`, 2.4),
     impact: ({ kind, pos, speed, broke }) => {
       sound.impact(kind, Math.max(0.12, 1 - player.distanceTo(pos) / HEARD_ACROSS), Math.min(1, speed / 9));
-      if (broke) world.puffs.chips(pos, 22, '#9cc7a2');
-      else world.puffs.dust(pos, Math.min(9, 2 + speed));
-      if (kind === 'brick' && speed > 5) world.puffs.chips(pos, 7, '#a4553a');
+      const { colour, chips } = DEBRIS[kind];
+      if (!broke) world.puffs.dust(pos, Math.min(9, 2 + speed));
+      const flying = broke ? SHARDS : speed > CHIPS_ABOVE ? chips : 0;
+      if (flying) world.puffs.chips(pos, flying, colour);
     },
     disguise: () => {
       sound.cloth();

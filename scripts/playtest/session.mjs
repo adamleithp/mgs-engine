@@ -14,7 +14,8 @@ export const until = (f, what) => page.waitForFunction(f, null, { timeout: 15000
 
 export const player = () =>
   get(() => {
-    const { player: p, uniform, hidden, phase } = window.understory.sim;
+    const { player: p, camouflage, phase } = window.understory.sim;
+    const { uniform, hidden } = camouflage;
     return { ...p.pos, stance: p.stance, mode: p.mode, speed: p.speed, uniform, hidden, phase };
   });
 

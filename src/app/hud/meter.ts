@@ -1,4 +1,4 @@
-import { UNIFORMS } from '../../engine/concealment';
+import { UNIFORMS, type UniformId } from '../../engine/concealment';
 import { CARRY_LIMIT, ITEMS } from '../../engine/items';
 import type { Sim } from '../../engine/sim';
 import type { Surface } from '../../engine/surface';
@@ -30,7 +30,7 @@ export class Meter {
   private readonly heldCount = liveText(one('small', this.held));
   private readonly heldNone = liveClass(this.held, 'none');
   private readonly fill = new Live<number>((h) => (one('#fill').style.transform = `scaleX(${h / 100})`));
-  private readonly swatch = new Live<Sim['uniform']>((id) =>
+  private readonly swatch = new Live<UniformId>((id) =>
     one('canvas', this.worn).replaceWith(drawn(SWATCH, (g) => g.drawImage(fabricSwatch(id), 0, 0, 120, 120, 0, 0, SWATCH, SWATCH))),
   );
   private readonly icon = new Live<Sim['throwing']['selected']>((kind) => {
@@ -42,14 +42,15 @@ export class Meter {
     for (const b of [this.worn, this.held]) b.addEventListener('click', onClick);
   }
 
-  update({ hidden, spottedFrom, player, uniform, throwing, disguise }: Sim) {
+  update({ camouflage, player, throwing, disguise }: Sim) {
+    const { hidden, seenFrom, uniform } = camouflage;
     const { selected } = throwing;
     const carried = throwing.carried[selected];
     const shown = Math.round(hidden);
     this.percent.set(String(shown));
     this.fill.set(shown);
     this.what.set(disguise.worn ? 'sheep' : 'hidden');
-    this.seen.set(`Can be seen from ${Math.round(spottedFrom)} m`);
+    this.seen.set(`Can be seen from ${Math.round(seenFrom)} m`);
     this.wornName.set(disguise.worn ? 'Probably a sheep' : UNIFORMS[uniform].name);
     this.wornOn.set(`on ${SURFACE_NAMES[player.backdrop]}`);
     this.swatch.set(uniform);

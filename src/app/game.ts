@@ -62,7 +62,7 @@ export class Game {
     this.debug = new DebugView(this.stage.scene, one('#debug'), sim.guards.length);
     this.campaign = new Campaign(sim);
     this.hud = new Hud(sim, {
-      wear: (id) => sim.wear(id),
+      wear: (id) => sim.camouflage.wear(id),
       hold: (kind) => sim.hold(kind),
       toggleSwitcher: () => this.showSwitcher(!this.dressing),
     });
@@ -105,7 +105,7 @@ export class Game {
 
   wear(index: number) {
     const id = UNIFORM_IDS[index];
-    if (id) this.sim.wear(id);
+    if (id) this.sim.camouflage.wear(id);
   }
 
   lostMouse() {
@@ -124,11 +124,16 @@ export class Game {
     shoulder: () => (this.rig.shoulder *= -1),
     pause: () => this.pause(),
     debug: () => this.debug.toggle(),
-    nextUniform: () => this.sim.wear(beside(UNIFORM_IDS, this.sim.uniform, 1)),
-    previousUniform: () => this.sim.wear(beside(UNIFORM_IDS, this.sim.uniform, -1)),
+    nextUniform: () => this.nextUniform(1),
+    previousUniform: () => this.nextUniform(-1),
     nextItem: () => this.nextItem(1),
     previousItem: () => this.nextItem(-1),
   };
+
+  private nextUniform(step: number) {
+    const { camouflage } = this.sim;
+    camouflage.wear(beside(UNIFORM_IDS, camouflage.uniform, step));
+  }
 
   private nextItem(step: number) {
     this.sim.hold(beside(ITEM_KINDS, this.sim.throwing.selected, step));

@@ -4,6 +4,7 @@ import type { Level } from '../engine/world/level';
 import { Flora } from './plants/flora';
 import { createWind, type Wind } from './plants/wind';
 import { createProps } from './props/props';
+import { SENSED } from './senseView';
 import { createSky } from './sky';
 import { Sunlight } from './sunlight';
 import { createTerrain } from './terrain';
@@ -22,9 +23,11 @@ export class Stage {
     this.sunlight = new Sunlight(toSun);
     this.flora = new Flora(level, this.wind);
     this.scene.fog = new THREE.FogExp2(HAZE, HAZE_DENSITY);
+    const skylight = new THREE.HemisphereLight('#c9d6dc', '#8a7350', 2.5);
+    for (const light of [skylight, this.sunlight.light]) light.layers.enable(SENSED);
     this.scene.add(
       createSky(toSun, HAZE),
-      new THREE.HemisphereLight('#c9d6dc', '#8a7350', 2.5),
+      skylight,
       this.sunlight.light,
       this.sunlight.light.target,
       createTerrain(level),

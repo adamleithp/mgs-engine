@@ -41,7 +41,7 @@ export function scoutView(sim: Sim, pos: Vec3, yaw: number, pitch: number): Char
     landing: p.landing,
     airborne: p.mode === 'air',
     pressed: cover?.pressed ?? false,
-    dive: dive && dive.time,
+    dive,
     aiming: sim.throwing.busy,
     peering: false,
     sinceThrow: sim.throwing.sinceThrow,

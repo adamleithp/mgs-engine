@@ -5,6 +5,7 @@ import { BONES } from '../src/render/character/skeleton';
 import type { PoseInput } from '../src/render/character/poseInput';
 import { PoseSolver } from '../src/render/character/poseSolver';
 
+const diveAt = (time: number) => ({ time, progress: time / 0.95, sinceLanding: time > 0.43 ? time - 0.43 : null });
 const still: PoseInput = {
   lowness: 0, speed: 0, travel: { x: 0, z: 1 }, gait: 0, time: 0, lookYaw: 0, lookPitch: 0, lean: 0,
   landing: 0, air: 0, cover: 0, dive: null, aim: 0, peer: 0, sinceThrow: 99, sincePickup: 99, vault: null, floor: () => 0,
@@ -49,7 +50,7 @@ describe('animation', () => {
       for (const speed of [0, 1, 4, 7])
         for (const air of [0, 0.5, 1])
           for (const cover of [0, 1])
-            for (const dive of [null, 0.05, 0.3, 0.6])
+            for (const dive of [null, diveAt(0.05), diveAt(0.3), diveAt(0.6)])
               for (const aim of [0, 1])
               for (const gait of [0, 0.3, 0.7]) {
                 s.solve({ ...still, lowness, speed, air, cover, dive, aim, sinceThrow: aim ? gait * 0.5 : 99, sincePickup: gait * 0.6, gait, floor: (x, z) => x * 0.4 - z * 0.3 }, 1 / 60);

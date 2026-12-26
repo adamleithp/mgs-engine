@@ -46,7 +46,7 @@ await step('hold Tab for the switcher: up/down camouflage, left/right item, time
   await page.keyboard.press('w');
   assert.equal((await player()).uniform, 'dapplewood');
   await page.mouse.wheel(0, 100);
-  await until(() => window.understory.sim.uniform === 'siltwash', 'wheel');
+  await until(() => window.understory.sim.camouflage.uniform === 'siltwash', 'wheel');
   await page.keyboard.press('ArrowRight');
   assert.equal(await get(() => window.understory.sim.throwing.selected), 'brick');
   await page.keyboard.press('a');
@@ -118,7 +118,7 @@ await step('hold, let go: the rock lands where the arc said', async () => {
     const step = sim.step.bind(sim);
     sim.step = (c) => {
       step(c);
-      const hit = sim.throwing.events.find((e) => e.type === 'impact');
+      const hit = sim.events.find((e) => e.type === 'impact');
       if (hit) window.landed ??= hit.pos;
     };
   });

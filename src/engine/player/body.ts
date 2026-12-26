@@ -35,15 +35,16 @@ export class Body {
   stillFor = 0;
   landing = 0;
   reversing = false;
-  readonly events: PlayerEvent[] = [];
 
   readonly physics: Physics;
   readonly lying: LyingSpace;
+  readonly announce: (event: PlayerEvent) => void;
   private readonly colliders: Record<Stance, RAPIER.Collider>;
   private stepCarry = 0;
 
-  constructor(physics: Physics) {
+  constructor(physics: Physics, announce: (event: PlayerEvent) => void) {
     this.physics = physics;
+    this.announce = announce;
     this.lying = new LyingSpace(physics);
     const collider = (s: Stance) => physics.createBody('player', TUNING.height[s], TUNING.radius);
     this.colliders = { stand: collider('stand'), crouch: collider('crouch'), prone: collider('prone') };
@@ -97,7 +98,7 @@ export class Body {
   }
 
   private refuse(reason: 'no-headroom' | 'no-floor-room') {
-    this.events.push({ type: 'blocked', reason });
+    this.announce({ type: 'blocked', reason });
     return false;
   }
 
@@ -179,7 +180,7 @@ export class Body {
   private touchDown(wasAir: boolean) {
     if (wasAir) {
       const impact = -this.vel.y;
-      this.events.push({ type: 'land', speed: impact });
+      this.announce({ type: 'land', speed: impact });
       if (impact > 4) this.landing = clamp01((impact - 3) / TUNING.hardLanding);
       this.airborne = false;
     }
@@ -232,7 +233,7 @@ export class Body {
     const signed = this.reversing ? -distance : distance;
     this.gait = (((this.gait + signed / strideLength(this.lowness, this.speed)) % 1) + 1) % 1;
     if (before === Math.floor(this.gait * 2) || this.speed <= 0.15) return;
-    this.events.push({ type: 'step', loudness: this.footstepRadius(), surface: this.surface, foot: before === 0 ? 0 : 1 });
+    this.announce({ type: 'step', loudness: this.footstepRadius(), surface: this.surface, foot: before === 0 ? 0 : 1 });
   }
 
   private footstepRadius() {

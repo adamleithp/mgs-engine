@@ -1,13 +1,14 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { computeConcealment, computeSheep, sightDistance, type Concealment, type ConcealmentInput, type UniformId } from './concealment';
-import { Disguise, DISGUISE_TUNING, type DisguiseEvent } from './disguise';
-import { Guard, type GuardEvent, type Noise } from './guards/guard';
+import { Camouflage, type CamouflageEvent } from './camouflage';
+import { Disguise, type DisguiseEvent } from './disguise';
+import { Guard, type GuardEvent } from './guards/guard';
 import { standingOrders, type Orders } from './guards/orders';
 import type { Target } from './guards/sight';
 import { GUARD_TUNING } from './guards/tuning';
 import type { ItemKind } from './items';
 import { RunLog } from './learning';
-import { angleDelta, damp, dist2d, yawOf, type Vec3 } from './math';
+import { angleDelta, dist2d, yawOf, type Vec3 } from './math';
+import { noiseOf, type Noise } from './noise';
 import type { Command, Hands } from './player/command';
 import type { PlayerEvent } from './player/events';
 import { Player } from './player/player';
@@ -24,14 +25,10 @@ export type SimEvent =
   | GuardEvent
   | ThrowEvent
   | DisguiseEvent
-  | { type: 'uniform'; uniform: UniformId }
+  | CamouflageEvent
   | { type: 'caught'; guard: number }
   | { type: 'reached' };
 
-const DIVE_LOUDNESS = 7;
-const LOUDEST_LANDING = 16;
-const SHADE_RAY = 60;
-const DIAL_RATE = 7;
 const VIEW = { behind: 2.8, reach: 65, halfAngle: 0.75, face: 1.55 };
 
 export class Sim {
@@ -42,18 +39,16 @@ export class Sim {
   readonly guards: readonly Guard[];
   readonly throwing: Throwing;
   readonly disguise: Disguise;
+  readonly camouflage: Camouflage;
   readonly log = new RunLog();
   readonly events: SimEvent[] = [];
   phase: Phase = 'playing';
-  uniform: UniformId = 'fieldcoat';
-  hidden = 0;
-  concealment: Concealment;
   time = 0;
   timesSpotted = 0;
   orders: Orders;
   private readonly guardBodies: readonly RAPIER.Collider[];
   private readonly noises: Noise[] = [];
-  private readonly announced: SimEvent[] = [];
+  private delivered = 0;
 
   static async create(level: Level, orders?: Orders) {
     await loadPhysics();
@@ -65,12 +60,13 @@ export class Sim {
     this.orders = orders;
     this.physics = new Physics(level, TICK);
     this.nav = new NavGrid(level);
-    this.player = new Player(this.physics);
-    this.throwing = new Throwing(this.physics, this.player);
-    this.disguise = new Disguise(this.player);
-    this.guards = orders.guards.map((o, i) => new Guard(i, o, this.physics, this.nav));
+    const announce = (event: SimEvent) => void this.events.push(event);
+    this.player = new Player(this.physics, announce);
+    this.throwing = new Throwing(this.physics, this.player, announce);
+    this.disguise = new Disguise(this.player, announce);
+    this.camouflage = new Camouflage(level, this.physics, this.player, this.disguise, announce);
+    this.guards = orders.guards.map((o, i) => new Guard(i, o, this.physics, this.nav, announce));
     this.guardBodies = this.guards.map(() => this.physics.createBody('actor', GUARD_TUNING.height, GUARD_TUNING.radius));
-    this.concealment = this.conceal();
     this.reset();
   }
 
@@ -85,31 +81,12 @@ export class Sim {
     this.log.reset();
     this.phase = 'playing';
     this.time = this.timesSpotted = 0;
-    this.noises.length = this.events.length = 0;
-    this.concealment = this.conceal();
-    this.hidden = this.concealment.hidden;
-  }
-
-  wear(uniform: UniformId) {
-    if (uniform === this.uniform) return;
-    this.uniform = uniform;
-    this.announced.push({ type: 'uniform', uniform });
-  }
-
-  preview(uniform: UniformId) {
-    return computeConcealment({ ...this.concealmentInput(), uniform }).hidden;
+    this.forgetDelivered();
+    this.camouflage.reset();
   }
 
   hold(item: ItemKind) {
     this.throwing.select(item);
-  }
-
-  makeNoise(n: Noise) {
-    this.noises.push(n);
-  }
-
-  get spottedFrom() {
-    return sightDistance(this.hidden);
   }
 
   get hunted() {
@@ -125,54 +102,23 @@ export class Sim {
     return closest;
   }
 
-  concealmentInput(): ConcealmentInput {
-    const p = this.player;
-    return {
-      uniform: this.uniform,
-      surface: p.backdrop,
-      lowness: p.lowness,
-      speed: p.speed,
-      stillFor: p.stillFor,
-      foliage: this.level.foliage(p.pos.x, p.pos.z),
-      inShade: this.inShade(),
-      againstWall: p.cover?.pressed ?? false,
-    };
-  }
-
-  private conceal(): Concealment {
-    if (!this.disguise.convincing) return computeConcealment(this.concealmentInput());
-    return computeSheep({
-      surface: this.player.surface,
-      speed: this.player.speed,
-      alarmed: this.guards.some((g) => g.onEdge),
-      doubt: this.orders.sheepDoubt,
-    });
-  }
-
-  private inShade() {
-    const { pos, height } = this.player;
-    const { sun, canopies } = this.level;
-    const chest = { x: pos.x, y: pos.y + Math.max(0.3, height * 0.6), z: pos.z };
-    for (const c of canopies) {
-      const dx = c.pos.x - chest.x;
-      const dy = c.pos.y - chest.y;
-      const dz = c.pos.z - chest.z;
-      const along = dx * sun.x + dy * sun.y + dz * sun.z;
-      if (along > 0 && dx * dx + dy * dy + dz * dz - along * along < c.radius * c.radius) return true;
-    }
-    return this.physics.ray(chest, sun, SHADE_RAY) !== null;
-  }
-
   step(cmd: Command) {
-    this.events.length = 0;
-    this.events.push(...this.announced.splice(0));
-    if (this.phase === 'caught') return;
+    this.forgetDelivered();
+    if (this.phase !== 'caught') this.advance(cmd);
+    this.delivered = this.events.length;
+  }
+
+  private forgetDelivered() {
+    this.events.splice(0, this.delivered);
+    this.delivered = 0;
+  }
+
+  private advance(cmd: Command) {
     this.time += TICK;
     this.stepPlayer(cmd);
     this.stepThrown();
     this.recogniseGuards(cmd.yaw);
-    this.concealment = this.conceal();
-    this.hidden = damp(this.hidden, this.concealment.hidden, DIAL_RATE, TICK);
+    this.camouflage.step({ onEdge: this.guards.some((g) => g.onEdge), sheepDoubt: this.orders.sheepDoubt }, TICK);
     this.log.observe(this.player.pos, this.player.stance === 'prone', this.disguise.worn, TICK);
     this.stepGuards();
     this.placeGuardBodies();
@@ -184,15 +130,6 @@ export class Sim {
     const costumed = this.disguise.handle(cmd, this.throwing.busy ? 'aiming' : 'free', TICK);
     const allowed = this.throwing.handle(costumed, TICK);
     this.player.step(allowed, this.hands, TICK);
-    this.events.push(...this.disguise.events, ...this.throwing.events, ...this.player.events);
-    for (const e of this.disguise.events) {
-      if (e.type === 'bleat') this.makeNoise({ pos: { ...this.player.pos }, radius: DISGUISE_TUNING.bleatHeard, source: 'bleat' });
-    }
-    if (this.disguise.worn) return;
-    for (const e of this.player.events) {
-      const radius = loudness(e);
-      if (radius > 0) this.makeNoise({ pos: { ...this.player.pos }, radius, source: 'player' });
-    }
   }
 
   private get hands(): Hands {
@@ -201,32 +138,34 @@ export class Sim {
   }
 
   private stepThrown() {
-    const said: GuardEvent[] = [];
     this.throwing.step(TICK, this.guards, GUARD_TUNING.radius, GUARD_TUNING.height);
-    for (const e of this.throwing.events) {
-      if (e.type === 'struck') this.guards[e.target].feel(e.from, said);
-      else if (e.type === 'impact') this.makeNoise({ pos: e.pos, radius: e.heard, source: 'object' });
-    }
-    this.events.push(...this.throwing.events, ...said);
+    for (const e of this.events) if (e.type === 'struck') this.guards[e.target].feel(e.from);
   }
 
   private stepGuards() {
-    const heard = this.noises.splice(0);
+    this.listen();
     const target = this.target();
-    const said: GuardEvent[] = [];
     for (const g of this.guards) {
-      for (const n of heard) if (g.hear(n, said) && n.source === 'object') this.log.lure();
-      g.step(TICK, target, said);
+      for (const n of this.noises) if (g.hear(n) && n.source === 'object') this.log.lure();
+      g.step(TICK, target);
     }
-    for (const e of said) if (e.type === 'alert') this.raiseAlarm(this.guards[e.guard], said);
-    this.events.push(...said);
+    for (const e of this.events) if (e.type === 'alert') this.raiseAlarm(this.guards[e.guard]);
   }
 
-  private raiseAlarm(from: Guard, said: GuardEvent[]) {
+  private listen() {
+    this.noises.length = 0;
+    const maker = { pos: this.player.pos, muffled: this.disguise.worn };
+    for (const e of this.events) {
+      const noise = noiseOf(e, maker);
+      if (noise) this.noises.push(noise);
+    }
+  }
+
+  private raiseAlarm(from: Guard) {
     this.timesSpotted++;
     this.log.spotted(from.lastKnown);
     for (const g of this.guards) {
-      if (g !== from && dist2d(g.pos, from.pos) < GUARD_TUNING.callRange) g.call(from.lastKnown, said);
+      if (g !== from && dist2d(g.pos, from.pos) < GUARD_TUNING.callRange) g.call(from.lastKnown);
     }
   }
 
@@ -239,7 +178,7 @@ export class Sim {
     });
     const lying = lowness > GUARD_TUNING.lowBelow;
     const outline = lying ? [at(0.36, 0.6), at(0.3), at(0.24, -0.6)] : [at(h - 0.12), at(h * 0.68), at(h * 0.35)];
-    return { pos, hidden: this.hidden, lowness, outline };
+    return { pos, hidden: this.camouflage.hidden, lowness, outline };
   }
 
   private placeGuardBodies() {
@@ -286,7 +225,7 @@ export class Sim {
       stance: p.stance,
       mode: p.mode,
       disguised: this.disguise.worn,
-      hidden: this.hidden,
+      hidden: this.camouflage.hidden,
       phase: this.phase,
       carried: { ...this.throwing.carried },
       lying: this.throwing.pickups.length,
@@ -296,18 +235,5 @@ export class Sim {
 
   dispose() {
     this.physics.dispose();
-  }
-}
-
-function loudness(e: PlayerEvent) {
-  switch (e.type) {
-    case 'step':
-      return e.loudness;
-    case 'land':
-      return Math.min(LOUDEST_LANDING, 2 + e.speed);
-    case 'dive':
-      return DIVE_LOUDNESS;
-    default:
-      return 0;
   }
 }

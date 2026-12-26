@@ -1,5 +1,11 @@
 import type * as THREE from 'three';
 
+export interface DivePhase {
+  readonly time: number;
+  readonly progress: number;
+  readonly sinceLanding: number | null;
+}
+
 export interface PoseInput {
   lowness: number;
   speed: number;
@@ -12,7 +18,7 @@ export interface PoseInput {
   landing: number;
   air: number;
   cover: number;
-  dive: number | null;
+  dive: DivePhase | null;
   aim: number;
   peer: number;
   sinceThrow: number;

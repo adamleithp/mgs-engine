@@ -4,7 +4,7 @@ import { clamp, dist2d, LONG_AGO, type Vec3 } from './math';
 import { tabulate } from './tabulate';
 import type { Physics } from './world/physics';
 import type { PlacedItem } from './world/level';
-import type { Command } from './player/command';
+import { anyPress, withoutPresses, type Command } from './player/command';
 import type { Player } from './player/player';
 
 const GRAVITY = 9.81;
@@ -36,7 +36,7 @@ export interface Pickup {
 
 export interface Arc {
   points: Vec3[];
-  impact: { pos: Vec3; normal: Vec3 } | null;
+  impact: { pos: Vec3; normal: Vec3; heard: number } | null;
 }
 
 export type ThrowEvent =
@@ -81,16 +81,17 @@ export class Throwing {
   sincePickup = LONG_AGO;
   pickups: Pickup[] = [];
   flying: Flying[] = [];
-  readonly events: ThrowEvent[] = [];
 
   private readonly physics: Physics;
   private readonly player: Player;
+  private readonly announce: (event: ThrowEvent) => void;
   private arm: Arm = IDLE;
   private triggerReleased = true;
 
-  constructor(physics: Physics, player: Player) {
+  constructor(physics: Physics, player: Player, announce: (event: ThrowEvent) => void) {
     this.physics = physics;
     this.player = player;
+    this.announce = announce;
   }
 
   reset(start: Partial<Record<ItemKind, number>>, placed: readonly PlacedItem[]) {
@@ -104,7 +105,6 @@ export class Throwing {
     this.arm = IDLE;
     this.triggerReleased = true;
     this.sinceThrow = this.sincePickup = LONG_AGO;
-    this.events.length = 0;
   }
 
   get aiming() {
@@ -156,33 +156,30 @@ export class Throwing {
     const it = this.nearest();
     if (!it) return;
     if (this.carried[it.kind] >= CARRY_LIMIT) {
-      this.events.push({ type: 'full', kind: it.kind });
+      this.announce({ type: 'full', kind: it.kind });
       return;
     }
     this.pickups.splice(this.pickups.indexOf(it), 1);
     this.carried[it.kind]++;
     if (!this.carried[this.selected]) this.selected = it.kind;
     this.sincePickup = 0;
-    this.events.push({ type: 'pickup', kind: it.kind });
+    this.announce({ type: 'pickup', kind: it.kind });
   }
 
   cancel() {
     if (this.arm.phase !== 'aiming') return;
     this.arm = IDLE;
     this.triggerReleased = false;
-    this.events.push({ type: 'cancel' });
+    this.announce({ type: 'cancel' });
   }
 
   handle(cmd: Command, dt: number): Command {
-    this.events.length = 0;
     this.sinceThrow += dt;
     this.sincePickup += dt;
     if (!cmd.aim) this.triggerReleased = true;
-    const backingOut = this.aiming && (cmd.cancel || cmd.crouch || cmd.prone || cmd.action || cmd.interact || cmd.disguise);
+    const backingOut = this.aiming && anyPress(cmd);
     if (backingOut || !this.player.handsFree) this.cancel();
-    const allowed = backingOut
-      ? { ...cmd, crouch: false, prone: false, action: false, interact: false, disguise: false }
-      : cmd;
+    const allowed = backingOut ? withoutPresses(cmd) : cmd;
     this.moveArm(allowed, dt);
     if (allowed.interact && !this.busy && this.player.handsFree) this.take();
     return allowed;
@@ -208,10 +205,10 @@ export class Throwing {
   private takeAim() {
     if (this.carried[this.selected]) {
       this.arm = { phase: 'aiming', time: 0, letGo: false };
-      this.events.push({ type: 'aim' });
+      this.announce({ type: 'aim' });
     } else {
       this.triggerReleased = false;
-      this.events.push({ type: 'empty', kind: this.selected });
+      this.announce({ type: 'empty', kind: this.selected });
     }
   }
 
@@ -225,7 +222,7 @@ export class Throwing {
   private launch({ kind, yaw, pitch }: Extract<Arm, { phase: 'releasing' }>) {
     this.arm = IDLE;
     this.flying.push({ kind, ...this.launchState(kind, yaw, pitch), age: 0, bounces: 0, from: { ...this.player.pos } });
-    this.events.push({ type: 'throw', kind });
+    this.announce({ type: 'throw', kind });
     if (!this.carried[this.selected]) this.selected = this.anythingCarried() ?? this.selected;
   }
 
@@ -247,13 +244,12 @@ export class Throwing {
     for (let t = 0; t < LONGEST_FLIGHT; t += dt) {
       const normal = fly(f, dt, this.physics);
       points.push({ ...f.pos });
-      if (normal) return { points, impact: { pos: { ...f.pos }, normal } };
+      if (normal) return { points, impact: { pos: { ...f.pos }, normal, heard: ITEMS[this.selected].noise } };
     }
     return { points, impact: null };
   }
 
   step(dt: number, targets: readonly Strikable[], girth: number, tall: number) {
-    this.events.length = 0;
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i];
       f.age += dt;
@@ -275,7 +271,7 @@ export class Throwing {
     const broke = spec.breaks && hard > SHATTERS_AT;
     if (hard > AUDIBLE_AT) {
       const heard = f.bounces === 0 ? spec.noise : Math.min(spec.noise * 0.5, hard * 1.2);
-      this.events.push({ type: 'impact', kind: f.kind, pos: { ...f.pos }, speed: hard, broke, heard });
+      this.announce({ type: 'impact', kind: f.kind, pos: { ...f.pos }, speed: hard, broke, heard });
       f.bounces++;
     }
     for (const a of ['x', 'y', 'z'] as const) {
@@ -287,8 +283,8 @@ export class Throwing {
 
   private strike(f: Flying, target: number): boolean {
     const spec = ITEMS[f.kind];
-    this.events.push({ type: 'struck', target, from: f.from });
-    this.events.push({ type: 'impact', kind: f.kind, pos: { ...f.pos }, speed: speedOf(f), broke: spec.breaks, heard: spec.noise * 0.5 });
+    this.announce({ type: 'struck', target, from: f.from });
+    this.announce({ type: 'impact', kind: f.kind, pos: { ...f.pos }, speed: speedOf(f), broke: spec.breaks, heard: spec.noise * 0.5 });
     f.vel = { x: f.vel.x * -0.15, y: 1, z: f.vel.z * -0.15 };
     f.bounces++;
     return spec.breaks;
