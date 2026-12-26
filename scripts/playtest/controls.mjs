@@ -1,27 +1,5 @@
-// Plays the built page with a real keyboard and mouse, and checks what happens. Run `npm run build` first.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright-core';
-
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
-const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
-const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && !/ERR_|fonts/.test(m.text()) && errors.push(m.text()));
-await page.goto(new URL('../dist/index.html', import.meta.url).href);
-await page.waitForSelector('#start:enabled', { timeout: 60000 });
-
-// This checks input and game flow. Without a graphics card one drawn frame takes about a second, which
-// starves both, so stop drawing here; shots.mjs covers what is on screen.
-await page.evaluate(() => (window.understory.renderer.render = () => {}));
-
-const get = (f) => page.evaluate(f);
-const player = () => get(() => { const { player: p, uniform, hidden, phase } = window.understory.sim; return { ...p.pos, stance: p.stance, mode: p.mode, speed: p.speed, uniform, hidden, phase }; });
-const until = (f, what) => page.waitForFunction(f, null, { timeout: 15000 }).catch(() => assert.fail(`timed out: ${what}`));
-const done = [];
-const step = async (name, f) => { await f(); done.push(name); console.log('ok', name); };
+import { finish, get, page, player, step, until } from './session.mjs';
 
 await step('Play starts the game', async () => {
   await page.click('#start');
@@ -87,7 +65,6 @@ await step('hold Tab for the switcher: up/down camouflage, left/right item, time
 const rocks = () => get(() => window.understory.sim.throwing.carried.rock);
 const aim = async () => {
   await page.mouse.down();
-  // The first click after losing the mouse only takes it back.
   await page.waitForTimeout(250);
   if (!(await get(() => window.understory.sim.throwing.aiming))) {
     await page.mouse.up();
@@ -163,9 +140,9 @@ await step('E picks up what is in reach', async () => {
 });
 await step('Q turns the sense view on and off', async () => {
   await page.keyboard.press('q');
-  await until(() => window.understory.sensed() > 0.95, 'on');
+  await until(() => window.understory.sensed > 0.95, 'on');
   await page.keyboard.press('q');
-  await until(() => window.understory.sensed() < 0.05, 'off');
+  await until(() => window.understory.sensed < 0.05, 'off');
 });
 await step('P pauses and Continue resumes in place', async () => {
   await page.keyboard.press('p');
@@ -173,26 +150,8 @@ await step('P pauses and Continue resumes in place', async () => {
   const t = await get(() => window.understory.sim.time);
   await page.waitForTimeout(300);
   assert.equal(await get(() => window.understory.sim.time), t);
-  await page.waitForTimeout(1300); // Chrome refuses pointer lock for a moment after leaving it
+  await page.waitForTimeout(1300);
   await page.click('#start');
   await until(() => document.querySelector('#menu').hidden, 'resume');
 });
-await step('being caught offers another try, from the start', async () => {
-  await get(() => {
-    const { sim } = window.understory;
-    const g = sim.guards[0];
-    Object.assign(g.pos, { ...sim.player.pos, z: sim.player.pos.z - 2.5 });
-    g.facing = 0;
-  });
-  await until(() => document.querySelector('#menu-title').textContent === 'Caught', 'caught');
-  await page.waitForTimeout(1300);
-  await page.click('#start');
-  await until(() => window.understory.sim.phase === 'playing' && window.understory.sim.time < 2, 'restart');
-});
-await step('reaching the mast is announced', async () => {
-  await get(() => window.understory.sim.player.place(-1.5, -48.6, 0));
-  await until(() => /Mast reached in/.test(document.querySelector('#message').textContent), 'message');
-});
-assert.deepEqual(errors, []);
-console.log(`${done.length} browser checks passed, no page errors`);
-await browser.close();
+await finish();

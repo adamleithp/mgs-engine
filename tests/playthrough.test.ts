@@ -5,7 +5,6 @@ import { Sim } from '../src/engine/sim';
 import { valley } from '../src/game/valley/valley';
 import { cmd } from './helpers';
 
-/** Plays the real level with the same controls a person has. */
 async function play(opts: { careful: boolean; route: { x: number; z: number; crawl?: boolean; whenClear?: number }[] }) {
   const sim = await Sim.create(valley);
   const p = sim.player;
@@ -26,7 +25,6 @@ async function play(opts: { careful: boolean; route: { x: number; z: number; cra
     const worry = Math.max(...sim.guards.map((g) => (p.distanceTo(g.pos) < 26 ? g.notice : 0)));
     const near = Math.min(...sim.guards.map((g) => p.distanceTo(g.pos)));
     const want = !opts.careful ? 'stand' : legs[0].crawl || worry > 0.05 || near < 13 ? 'prone' : 'crouch';
-    // Watch from cover until the patrols are away from the next stretch, as a person would.
     const wait = legs[0].whenClear;
     if (wait && sim.guards.every((g) => p.distanceTo(g.pos) > wait)) delete legs[0].whenClear;
     const freeze = opts.careful && (!!legs[0].whenClear || worry > 0.03 || (near < 7 && !legs[0].crawl));
@@ -44,7 +42,6 @@ async function play(opts: { careful: boolean; route: { x: number; z: number; cra
 it('a careful player can reach the mast without being caught', async () => {
   const sim = await play({
     careful: true,
-    // Grass to grass on the west side, then through the washed-out gap under the wall.
     route: [
       { x: -14, z: 21 },
       { x: -14, z: 9 },

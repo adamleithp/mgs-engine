@@ -30,6 +30,8 @@ button:focus-visible { outline: 2px solid var(--straw); outline-offset: 3px; }
 #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse 420px 330px at 0 100%, rgb(18 12 5 / 0.72), transparent), radial-gradient(ellipse 400px 260px at 100% 100%, rgb(18 12 5 / 0.55), transparent), radial-gradient(ellipse at center, transparent 62%, rgb(18 12 5 / 0.4)); }
 #notice { position: absolute; left: 50%; top: 50%; width: min(400px, 90vmin); translate: -50% -50%; overflow: visible; }
 #notice path { fill: none; stroke-linecap: round; }
+#vignette::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 38%, rgb(12 8 3 / 0.78)); opacity: 0; transition: opacity 0.22s var(--ease); }
+.close-call #vignette::after { opacity: 1; }
 
 #hidden { position: absolute; left: max(28px, env(safe-area-inset-left)); bottom: max(24px, env(safe-area-inset-bottom)); width: 236px; transition: opacity 0.2s; }
 .figure { display: flex; align-items: baseline; }
@@ -58,6 +60,7 @@ button:focus-visible { outline: 2px solid var(--straw); outline-offset: 3px; }
 
 #hints { position: absolute; right: max(28px, env(safe-area-inset-right)); bottom: 24px; margin: 0; padding: 0; list-style: none; text-align: right; font-size: 15px; color: var(--ink); transition: opacity 0.4s; }
 #hints li { padding: 2px 0; }
+#hints.gone { opacity: 0; }
 kbd { display: inline-block; min-width: 25px; margin-left: 9px; padding: 0 7px; border-radius: 3px; background: rgb(33 27 18 / 0.72); color: var(--ink); font: 500 14px/23px 'Saira Semi Condensed', 'Arial Narrow', sans-serif; text-align: center; text-shadow: none; }
 
 #wardrobe { position: absolute; inset: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; align-items: end; padding: 24px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 292px; background: linear-gradient(20deg, rgb(24 18 9 / 0.9) 22%, rgb(24 18 9 / 0.55) 48%, transparent 72%); opacity: 0; transition: opacity 0.16s var(--ease); visibility: hidden; }
@@ -96,6 +99,13 @@ svg .cut { fill: none; stroke: rgb(33 27 18 / 0.75); stroke-width: 2; }
 
 #menu { position: fixed; inset: 0; display: grid; align-items: center; padding: 24px max(6vw, 20px); overflow: auto; background: linear-gradient(90deg, rgb(26 20 10 / 0.9), rgb(26 20 10 / 0.62) 42%, rgb(26 20 10 / 0.04) 78%); touch-action: auto; }
 .sheet { max-width: 460px; }
+#learned { margin: 0 0 24px; }
+h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; line-height: 1.3; }
+#lessons { margin: 0 0 10px; padding: 0 0 0 18px; font-size: 17px; }
+#lessons li { padding: 2px 0; }
+#lessons li::marker { color: var(--straw); }
+#forget { min-height: 32px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+#keys.brief { display: none; }
 h1 { margin: 0; font: 600 clamp(60px, 10vw, 104px)/0.86 'Saira Extra Condensed', 'Arial Narrow', sans-serif; }
 #menu-text { margin: 20px 0 24px; font-size: 18px; color: var(--ink); text-wrap: pretty; }
 #start { min-height: 48px; padding: 0 28px; border: 0; border-radius: 4px; background: var(--straw); color: var(--ground); font-size: 18px; font-weight: 600; transition: transform 0.12s var(--ease); }
@@ -111,7 +121,6 @@ h1 { margin: 0; font: 600 clamp(60px, 10vw, 104px)/0.86 'Saira Extra Condensed',
 #stick i { position: absolute; inset: 33px; border-radius: 50%; background: rgb(243 234 214 / 0.65); }
 .pads { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 24px; display: grid; grid-template-columns: 74px 74px; gap: 8px; }
 .pads button { height: 50px; border: 0; border-radius: 6px; background: rgb(33 27 18 / 0.6); font-weight: 600; }
-#touch [data-sense] { grid-row: 1; grid-column: 2; }
 .pads button.down { background: var(--straw); color: var(--ground); text-shadow: none; }
 
 @media (max-width: 900px) {
@@ -137,8 +146,7 @@ h1 { margin: 0; font: 600 clamp(60px, 10vw, 104px)/0.86 'Saira Extra Condensed',
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-/* Touch has its own buttons for these, so only name what is in reach. */
 @media (pointer: coarse) {
   #prompt { bottom: 46%; }
-  #prompt kbd, #prompt.aim { display: none; }
+  #prompt kbd { display: none; }
 }

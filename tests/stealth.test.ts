@@ -46,7 +46,6 @@ describe('hidden percentage', () => {
         const best = [...UNIFORM_IDS].sort((a, b) => hidden({ uniform: b, surface, inShade }) - hidden({ uniform: a, surface, inShade }))[0];
         wins.add(best);
       }
-    // Fieldcoat is the deliberate all-rounder: best worst case instead of best peak.
     const worst = (u: (typeof UNIFORM_IDS)[number]) => Math.min(...Object.values(UNIFORMS[u].match));
     expect([...UNIFORM_IDS].sort((a, b) => worst(b) - worst(a))[0]).toBe('fieldcoat');
     wins.add('fieldcoat');
@@ -146,5 +145,13 @@ describe('guards', () => {
     expect(seen.has('alert')).toBe(true);
     expect(seen.has('search')).toBe(true);
     expect(sim.guards[0].state).toBe('patrol');
+  });
+
+  it('announces a change of clothes on the next tick, exactly once', async () => {
+    const sim = await Sim.create(field());
+    sim.wear('scree');
+    const seen: string[] = [];
+    hold(sim, {}, 0.1, () => seen.push(...sim.events.map((e) => e.type)));
+    expect(seen.filter((t) => t === 'uniform')).toHaveLength(1);
   });
 });

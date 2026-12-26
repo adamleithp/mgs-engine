@@ -53,6 +53,7 @@ export class Sim {
   orders: Orders;
   private readonly guardBodies: readonly RAPIER.Collider[];
   private readonly noises: Noise[] = [];
+  private readonly announced: SimEvent[] = [];
 
   static async create(level: Level, orders?: Orders) {
     await loadPhysics();
@@ -92,7 +93,7 @@ export class Sim {
   wear(uniform: UniformId) {
     if (uniform === this.uniform) return;
     this.uniform = uniform;
-    this.events.push({ type: 'uniform', uniform });
+    this.announced.push({ type: 'uniform', uniform });
   }
 
   preview(uniform: UniformId) {
@@ -164,6 +165,7 @@ export class Sim {
 
   step(cmd: Command) {
     this.events.length = 0;
+    this.events.push(...this.announced.splice(0));
     if (this.phase === 'caught') return;
     this.time += TICK;
     this.stepPlayer(cmd);

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { byLowness } from '../src/engine/stance';
 import { TUNING } from '../src/engine/player/tuning';
-import { BONES } from '../src/render/bodyMesh';
-import { PoseSolver, type PoseInput } from '../src/render/pose';
+import { BONES } from '../src/render/character/skeleton';
+import type { PoseInput } from '../src/render/character/poseInput';
+import { PoseSolver } from '../src/render/character/poseSolver';
 
 const still: PoseInput = {
   lowness: 0, speed: 0, travel: { x: 0, z: 1 }, gait: 0, time: 0, lookYaw: 0, lookPitch: 0, lean: 0,
-  landing: 0, air: 0, cover: 0, dive: null, aim: 0, sinceThrow: 99, sincePickup: 99, vault: null, floor: () => 0,
+  landing: 0, air: 0, cover: 0, dive: null, aim: 0, peer: 0, sinceThrow: 99, sincePickup: 99, vault: null, floor: () => 0,
 };
 
 const cycleLength = (low: number, v: number) => byLowness(low, [0.75 + 0.475 * v, 0.6 + 0.45 * v, 0.95]);
@@ -29,7 +30,6 @@ describe('animation', () => {
       z += speed * dt;
       s.solve({ ...still, lowness, speed, gait }, dt);
       const foot = s.pos.footL;
-      // The middle of the planted phase: heel down, before the toe-off.
       if (gait > 0.08 && gait < 0.24 && foot.y < 0.13) {
         const at = z + foot.z;
         if (planted !== null) {

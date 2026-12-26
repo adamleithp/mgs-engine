@@ -12,7 +12,6 @@ describe('things to crawl through', () => {
     if (s.shape.type !== 'pipe') return;
     const p = sim.player;
     for (const way of [1, -1]) {
-      // Local x in world space.
       const ax = Math.cos(s.yaw) * way;
       const az = -Math.sin(s.yaw) * way;
       const reach = s.shape.halfLength + 1.3;

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-/** Only soldiers the player has seen are put on this layer, and only the sense view draws it. */
 export const SENSED = 1;
 
 function yellowMatcap() {
@@ -19,7 +18,6 @@ function yellowMatcap() {
   return t;
 }
 
-/** The world drained to black and white, with known soldiers glowing yellow through anything. */
 export class SenseView {
   private readonly target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   private readonly highlight = new THREE.MeshMatcapMaterial({ matcap: yellowMatcap(), fog: false, toneMapped: false, transparent: true });
@@ -48,7 +46,6 @@ void main() {
     this.screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.drain));
   }
 
-  /** `amount` 0 is the ordinary picture, 1 is fully sensing. */
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, amount: number) {
     if (amount < 0.01) return renderer.render(scene, camera);
     renderer.getDrawingBufferSize(this.size);

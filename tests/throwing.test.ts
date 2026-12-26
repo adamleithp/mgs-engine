@@ -126,13 +126,11 @@ describe('distraction', () => {
     const sim = await Sim.create(field({ carrying: { rock: 5 }, patrols: [guardAt(0, 9)], foliage: () => 1 }));
     sim.wear('strawgrass');
     sim.guards[0].facing = 0;
-    // Find the angle whose arc passes through the guard's chest.
     let pitch = 0;
     for (let p = -0.4; p < 0.6; p += 0.01) {
       const near = sim.throwing.predict(0, p, TICK).points.find((q) => q.z > 9);
       if (near && Math.abs(near.y - 1.2) < 0.15) pitch = p;
     }
-    // The hand is to the right of the body, so step left to line up.
     sim.player.place(0.24, 0, 0);
     hold(sim, { aim: true, pitch }, 0.6);
     hold(sim, { pitch }, 1.5);

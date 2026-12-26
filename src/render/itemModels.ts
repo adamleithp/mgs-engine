@@ -5,7 +5,6 @@ import { createRng } from '../engine/math';
 function stone() {
   const g = new THREE.IcosahedronGeometry(0.075, 1);
   const p = g.attributes.position as THREE.BufferAttribute;
-  // Faces do not share corners, so key the bumps on position to keep them joined.
   const bump = new Map<string, number>();
   const r = createRng(8);
   for (let i = 0; i < p.count; i++) {
@@ -43,5 +42,4 @@ export function itemMesh(kind: ItemKind) {
   return m;
 }
 
-/** How a kind sits on the ground: bottles and tins lie on their side. */
 export const restingTilt = (kind: ItemKind) => (kind === 'bottle' || kind === 'tin' ? Math.PI / 2 : 0);

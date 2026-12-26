@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { sightDistance } from '../engine/concealment';
-import { GUARD_TUNING } from '../engine/guard';
+import { GUARD_TUNING } from '../engine/guards/tuning';
 import type { Sim } from '../engine/sim';
 
-/** Press ` in game: guard sight cones, body shape and live numbers, for tuning. */
 export class DebugView {
   private on = false;
   private readonly group = new THREE.Group();
@@ -57,7 +56,7 @@ export class DebugView {
       `speed    ${p.speed.toFixed(2)} m/s`,
       `position ${p.pos.x.toFixed(1)}, ${p.pos.y.toFixed(1)}, ${p.pos.z.toFixed(1)}`,
       `surface  ${p.surface}`,
-      ...Object.entries(sim.concealment.parts).map(([k, v]) => `${k.padEnd(9)}${v.toFixed(0)}`),
+      ...Object.entries(sim.concealment.parts).map(([k, v]) => `${k.padEnd(9)}${v?.toFixed(0) ?? 0}`),
       `hidden   ${sim.hidden.toFixed(0)}%  seen from ${range.toFixed(1)} m`,
       ...sim.guards.map((g) => `guard ${g.id + 1}  ${g.state} ${(g.notice * 100).toFixed(0)}%`),
     ].join('\n');

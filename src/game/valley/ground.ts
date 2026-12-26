@@ -48,8 +48,9 @@ const GRASS_STANDS: [number, number, number][] = [
 
 export function tallGrass(x: number, z: number) {
   let d = 0;
+  const ragged = (noise2(x * 0.5, z * 0.5) - 0.5) * 3.4;
   for (const [sx, sz, r] of GRASS_STANDS) {
-    const q = Math.hypot(x - sx, z - sz) + (noise2(x * 0.5, z * 0.5) - 0.5) * 3.4;
+    const q = Math.hypot(x - sx, z - sz) + ragged;
     d = Math.max(d, 1 - smoothstep(r * 0.72, r, q));
     if (d === 1) break;
   }

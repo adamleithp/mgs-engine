@@ -10,10 +10,12 @@ export const DISGUISE_TUNING = {
   bleatEvery: 1.4,
 };
 
+const LONG_AGO = 99;
+
 export class Disguise {
   worn = false;
-  time = 0;
-  sinceBleat = DISGUISE_TUNING.bleatEvery;
+  time = LONG_AGO;
+  sinceBleat = LONG_AGO;
   readonly events: DisguiseEvent[] = [];
   private readonly player: Player;
   private bleatHeld = false;
@@ -28,8 +30,7 @@ export class Disguise {
 
   reset() {
     this.worn = this.bleatHeld = false;
-    this.time = 0;
-    this.sinceBleat = DISGUISE_TUNING.bleatEvery;
+    this.time = this.sinceBleat = LONG_AGO;
     this.events.length = 0;
   }
 

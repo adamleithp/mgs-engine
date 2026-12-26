@@ -1,6 +1,7 @@
 import { byLowness } from './stance';
 import { CARRY_LIMIT, ITEM_KINDS, ITEMS, type ItemKind } from './items';
 import { clamp, dist2d, type Vec3 } from './math';
+import { tabulate } from './tabulate';
 import type { Physics } from './world/physics';
 import type { PlacedItem } from './world/level';
 import type { Command } from './player/command';
@@ -75,7 +76,7 @@ type Arm =
 const IDLE: Arm = { phase: 'idle' };
 
 export class Throwing {
-  readonly carried = Object.fromEntries(ITEM_KINDS.map((k) => [k, 0])) as Record<ItemKind, number>;
+  readonly carried = tabulate(ITEM_KINDS, () => 0);
   selected: ItemKind = 'rock';
   sinceThrow = LONG_AGO;
   sincePickup = LONG_AGO;

@@ -1,14 +1,12 @@
-import type { Surface } from '../engine/concealment';
-import type { ItemKind } from '../engine/items';
+import type { Surface } from '../../engine/surface';
+import type { ItemKind } from '../../engine/items';
 
-/** Every sound is synthesised here, so there are no audio files to license or load. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
   private wind!: GainNode;
 
-  /** Browsers only allow this after a click. */
   start() {
     if (this.ctx) return void this.ctx.resume();
     try {
@@ -51,7 +49,6 @@ export class Sound {
     src.start(t, Math.random(), length + 0.05);
   }
 
-  /** `loudness` is the same hearing radius the guards use, so what you hear is what they hear. */
   step(surface: Surface, loudness: number) {
     const v = Math.min(0.5, 0.03 + loudness * 0.022);
     const tone: Record<Surface, [BiquadFilterType, number, number, number]> = {
@@ -88,7 +85,6 @@ export class Sound {
     this.burst('bandpass', 2100, 1.2, 0.1, 0.12, 0.05);
   }
 
-  /** `near` and `hard` are 0..1. */
   impact(kind: ItemKind, near: number, hard: number) {
     const v = near * (0.25 + 0.75 * hard);
     if (kind === 'rock') {
@@ -127,13 +123,46 @@ export class Sound {
   curious() {
     this.tones([[233, 0], [247, 0.16]], 'triangle', 0.13, 0.5);
   }
+
   alert() {
     this.tones([[110, 0], [116.5, 0], [165, 0.13], [174.6, 0.13], [98, 0.28]], 'sawtooth', 0.075, 0.9);
     this.thud(0.5);
   }
+  closeCall() {
+    this.tones([[740, 0], [784, 0.02], [92, 0], [92, 0.42], [87, 0.84]], 'triangle', 0.15, 0.7);
+    this.burst('bandpass', 520, 0.8, 0.22, 0.9);
+  }
+
+  slipped() {
+    this.tones([[294, 0], [220, 0.14]], 'sine', 0.11, 0.6);
+  }
+
+  bleat() {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const t = c.currentTime;
+    const pitch = 310 + Math.random() * 50;
+    const voice = new OscillatorNode(c, { type: 'sawtooth', frequency: pitch });
+    voice.frequency.linearRampToValueAtTime(pitch * 0.82, t + 0.6);
+    const quaver = new OscillatorNode(c, { frequency: 9.5 });
+    const depth = new GainNode(c, { gain: 0.09 });
+    const mouth = new BiquadFilterNode(c, { type: 'bandpass', frequency: 1150, Q: 1.3 });
+    const level = new GainNode(c, { gain: 0 });
+    level.gain.linearRampToValueAtTime(0.2, t + 0.05);
+    level.gain.setValueAtTime(0.2, t + 0.4);
+    level.gain.linearRampToValueAtTime(0, t + 0.66);
+    quaver.connect(depth).connect(level.gain);
+    voice.connect(mouth).connect(level).connect(this.out);
+    for (const o of [voice, quaver]) {
+      o.start(t);
+      o.stop(t + 0.68);
+    }
+  }
+
   calm() {
     this.tones([[330, 0], [247, 0.2]], 'sine', 0.08, 0.7);
   }
+
   reached() {
     this.tones([[196, 0], [294, 0.16], [392, 0.32], [494, 0.5]], 'triangle', 0.11, 1.4);
   }

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import type { Level } from '../engine/world/level';
 import { clamp01, fbm2 } from '../engine/math';
-import { surfaces } from './surfaceMaterial';
+import { surfaces } from './textures/surfaces';
 
-/** Ground weights baked to two textures, so the shader and the simulation agree on what is where. */
 function weightTextures(level: Level, size: number) {
   const a = new Uint8Array(size * size * 4);
   const b = new Uint8Array(size * size * 4);
@@ -43,7 +42,7 @@ function sheet(half: number, cells: number, y: (x: number, z: number) => number)
 
 export function createTerrain(level: Level) {
   const group = new THREE.Group();
-  const [wa, wb] = weightTextures(level, 560);
+  const [wa, wb] = weightTextures(level, 400);
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { layers: { value: surfaces().color }, slopes: { value: surfaces().slope }, wa: { value: wa }, wb: { value: wb }, half0: { value: level.halfSize } });
@@ -62,7 +61,6 @@ uniform sampler2D wb;
 uniform float half0;
 varying vec3 vWorld;
 varying float vUp;
-// Two scales, one turned, so the tile never shows.
 vec4 ground(float layer, float scale) {
   vec2 p = vWorld.xz * scale;
   vec4 a = texture(layers, vec3(p, layer));
@@ -79,7 +77,6 @@ vec4 B = texture2D(wb, uvw);
 float outside = smoothstep(half0 - 11.0, half0, max(abs(vWorld.x), abs(vWorld.z)));
 A = mix(A, vec4(0.35, 0.65, 0.0, 0.0), outside);
 B = mix(B, vec4(0.0), outside);
-// Bare rock wherever it is too steep to stand.
 float cliff = smoothstep(0.84, 0.66, vUp);
 A *= 1.0 - cliff;
 B.x = max(B.x, cliff);
@@ -114,7 +111,6 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.76), A.z);`,
   near.receiveShadow = true;
   group.add(near);
 
-  // Hills beyond the playable square. Coarse, and tucked under the real ground where they overlap.
   const far = sheet(420, 90, (x, z) => {
     const d = Math.max(Math.abs(x), Math.abs(z));
     if (d < level.halfSize - 1) return -14;

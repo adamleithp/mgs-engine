@@ -8,7 +8,9 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:soak": "SOAK=1 vitest run tests/soak.test.ts",
-    "play": "node scripts/playtest.mjs"
+    "play:controls": "node scripts/playtest/controls.mjs",
+    "play:runs": "node scripts/playtest/runs.mjs",
+    "shots": "node scripts/shots.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

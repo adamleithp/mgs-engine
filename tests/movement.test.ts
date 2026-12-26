@@ -30,7 +30,6 @@ describe('speeds', () => {
     const sim = await make();
     hold(sim, { moveX: 1, moveY: 1, yaw: Math.PI / 2 }, 2);
     expect(sim.player.speed).toBeCloseTo(TUNING.normalSpeed[0], 1);
-    // facing +x, right is +z
     expect(sim.player.pos.x).toBeGreaterThan(3);
     expect(sim.player.pos.z).toBeGreaterThan(3);
   });
@@ -78,7 +77,6 @@ describe('stances', () => {
     hold(sim, fwd, 6);
     const reach = TUNING.proneReach + TUNING.proneProbe;
     expect(sim.player.pos.z + reach).toBeLessThan(2.85);
-    // Turning on the spot may not sweep the feet through either.
     hold(sim, { moveX: 1 }, 3, () => {
       const p = sim.player;
       expect(p.pos.z + Math.abs(Math.cos(p.facing)) * TUNING.proneReach).toBeLessThan(2.8);
@@ -170,7 +168,7 @@ describe('actions', () => {
     hold(sim, { moveX: 1, action: true }, 0.5);
     expect(sim.player.mode).toBe('roll');
     hold(sim, {}, 0.5);
-    expect(sim.player.pos.x).toBeLessThan(-0.8); // right of +z is -x
+    expect(sim.player.pos.x).toBeLessThan(-0.8);
   });
 });
 
@@ -200,7 +198,6 @@ describe('cover', () => {
 });
 
 describe('hills', () => {
-  // Reported by a player: crawling stalled on the gentlest slope. Every pace has to cope, both ways.
   const paces = [
     ['slow', { slow: true }, TUNING.slowSpeed],
     ['normal', {}, TUNING.normalSpeed],

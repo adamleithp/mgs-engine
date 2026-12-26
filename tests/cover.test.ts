@@ -17,7 +17,6 @@ describe('the end of a wall', () => {
       hold(sim, fwd, 1.3);
       hold(sim, { moveX: way }, 6);
       expect(sim.player.mode).toBe('cover');
-      // Screen right is -x when looking along +z.
       expect(Math.sign(sim.player.cover!.edgeDirection!.x)).toBe(-way);
       hold(sim, {}, 2);
       expect(sim.player.cover?.edgeDirection, 'still looking after letting go').not.toBeNull();
