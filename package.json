@@ -1,0 +1,29 @@
+{
+  "name": "understory",
+  "version": "0.1.0",
+  "description": "Original third-person stealth game and engine",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:soak": "SOAK=1 vitest run tests/soak.test.ts",
+    "play": "node scripts/playtest.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

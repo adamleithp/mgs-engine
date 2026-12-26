@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Understory</title>
+<meta name="claude:search" content="Understory is an original third-person stealth game that runs in the browser. You cross a wooded valley to a relay mast, walking, crouching and crawling past guards. A live percentage shows how hidden you are, and you can change camouflage at any moment. It is drawn in warm late-afternoon light with a minimal overlay.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600&family=Saira+Extra+Condensed:wght@500;600&display=swap">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="hud" hidden>
+  <div id="vignette"></div>
+  <section id="wardrobe" aria-label="Change camouflage">
+    <dl id="parts"></dl>
+    <div id="cards"></div>
+  </section>
+  <svg id="notice" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
+  <p id="message" role="status"></p>
+  <div id="goal"><span id="goal-arrow"></span><span id="goal-text"></span></div>
+  <section id="hidden" aria-label="How hidden you are">
+    <div class="figure"><b id="percent">0</b><i>%</i><span>hidden</span></div>
+    <div class="bar"><i id="fill"></i></div>
+    <p id="seen"></p>
+    <button id="worn" type="button"><canvas width="44" height="44"></canvas><span><b></b><small></small></span></button>
+  </section>
+  <ul id="hints"></ul>
+  <pre id="debug" hidden></pre>
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <div class="pads">
+      <button data-press="action" type="button">Vault</button>
+      <button data-press="crouch" type="button">Crouch</button>
+      <button data-press="prone" type="button">Crawl</button>
+      <button data-hold="sprint" type="button">Run</button>
+    </div>
+  </div>
+</div>
+<main id="menu">
+  <div class="sheet">
+    <h1 id="menu-title">Understory</h1>
+    <p id="menu-text">Cross the valley and reach the relay mast without being caught. Stay low, move slowly, and wear what the ground is wearing.</p>
+    <button id="start" type="button" disabled>Loading</button>
+    <dl id="keys"></dl>
+  </div>
+</main>
+<script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>

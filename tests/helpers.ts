@@ -1,0 +1,37 @@
+import type { Level, Solid } from '../src/engine/level';
+import { idleCommand, type Command } from '../src/engine/player';
+import { Sim } from '../src/engine/sim';
+
+export const block = (x: number, z: number, w: number, h: number, d: number, raise = 0): Solid => ({
+  look: 'block',
+  surface: 'concrete',
+  pos: { x, y: raise + h / 2, z },
+  yaw: 0,
+  shape: { type: 'box', hx: w / 2, hy: h / 2, hz: d / 2 },
+});
+
+/** A flat field with whatever a test puts in it. */
+export const field = (over: Partial<Level> = {}): Level => ({
+  halfSize: 40,
+  height: () => 0,
+  surface: () => 'grass',
+  foliage: () => 0,
+  solids: [],
+  canopies: [],
+  sun: { x: 0.6, y: 0.8, z: 0 },
+  spawn: { x: 0, z: 0, yaw: 0 },
+  goal: { x: 30, z: 30, radius: 1 },
+  patrols: [],
+  ...over,
+});
+
+export const cmd = (over: Partial<Command> = {}): Command => ({ ...idleCommand(), ...over });
+
+/** Hold a command for some seconds. One-tick presses only fire on the first tick. */
+export function hold(sim: Sim, over: Partial<Command>, seconds: number, each?: () => void) {
+  const n = Math.round(seconds * 60);
+  for (let i = 0; i < n; i++) {
+    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false }));
+    each?.();
+  }
+}

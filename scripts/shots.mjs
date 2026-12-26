@@ -1,0 +1,88 @@
+// Renders chosen moments of the built game to artifacts/*.jpg. Usage: node scripts/shots.mjs [name...]
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const SCENES = {
+  menu: null,
+  stand: { x: 2, z: 44, yaw: 2.6, run: [[0.6, {}]] },
+  walk: { x: 0, z: 30, yaw: 1.9, cam: 0.5, run: [[1.27, { moveY: 1, slow: true }]] },
+  jog: { x: 0, z: 26, yaw: 1.9, cam: 0.5, run: [[1.27, { moveY: 1 }]] },
+  sprint: { x: 0, z: 26, yaw: 1.9, cam: 0.5, run: [[1.1, { moveY: 1, sprint: true }]] },
+  crouch: { x: -2, z: -12, yaw: 2.4, cam: 0.8, run: [[0.8, { crouch: true }]] },
+  crouchwalk: { x: 2, z: 24, yaw: 1.9, cam: 0.5, run: [[0.6, { crouch: true }], [1.2, { moveY: 1 }]] },
+  crawl: { x: -2, z: 25, yaw: 1.9, cam: 0.6, run: [[1.2, { prone: true }], [1.2, { moveY: 1 }]], wear: 'strawgrass' },
+  grass: { x: 6, z: 21, yaw: 3.1, run: [[1.4, { prone: true }]], wear: 'strawgrass' },
+  cover: { x: -8, z: -18.4, yaw: 3.14, run: [[1.2, { moveY: 1 }], [0.5, { moveX: 1 }]], wear: 'slab' },
+  vault: { x: 12.2, z: -16.6, yaw: 3.14, cam: 1.2, run: [[0.7, { moveY: 1 }], [0.4, { moveY: 1, action: true }]] },
+  climb: { x: -11, z: -40.4, yaw: 0, cam: 1.3, run: [[0.1, {}]] },
+  low: { x: 0, z: 27, yaw: 1.9, cam: 0.9, run: [[0.6, { crouch: true }], [0.27, { prone: true }]] },
+  roll: { x: 1, z: -24, yaw: 1.9, cam: 0.5, run: [[1.2, { prone: true }], [0.28, { moveX: 1, action: true }]] },
+  front: { x: 1, z: -24, yaw: 0.6, cam: 2.7, run: [[0.6, {}]], wear: 'dapplewood' },
+  guardclose: { x: 1, z: -24, yaw: 1.2, run: [[0.05, {}]], guardAhead: 2.2, wear: 'slab' },
+  dive: { x: 0, z: 30, yaw: 1.9, cam: 0.3, run: [[0.8, { moveY: 1, sprint: true }], [0.25, { action: true }]] },
+  yard: { x: 1, z: -24, yaw: 3.0, run: [[0.4, { crouch: true }]], wear: 'slab' },
+  wardrobe: { x: -30, z: -14, yaw: 2.4, run: [[0.6, { crouch: true }]], wear: 'scree', dress: true },
+  guard: { x: 0, z: -1, yaw: 3.0, run: [[0.6, { crouch: true }]], guardAhead: 3 },
+  stream: { x: 14, z: 3, yaw: -1.6, run: [[1.2, { prone: true }]], wear: 'siltwash' },
+};
+
+const names = process.argv.slice(2);
+mkdirSync('artifacts', { recursive: true });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME ?? '/usr/bin/google-chrome',
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const [w, h] = (process.env.SIZE ?? '1100x650').split('x').map(Number);
+const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: !!process.env.TOUCH, isMobile: !!process.env.TOUCH });
+page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|fonts\.g|ERR_/.test(m.text()) && console.log(m.type(), m.text().slice(0, 900)));
+page.on('pageerror', (e) => console.log('page error', e.message));
+const t0 = Date.now();
+await page.goto(new URL('../dist/index.html', import.meta.url).href);
+await page.waitForFunction(() => window.understory, null, { timeout: 90000 });
+await page.evaluate(() => window.understory.hold());
+console.log('loaded in', Date.now() - t0, 'ms');
+for (const name of names.length ? names : Object.keys(SCENES)) {
+  const s = SCENES[name];
+  if (s) {
+    if (await page.evaluate(() => !document.querySelector('#menu').hidden)) await page.evaluate(() => document.querySelector('#start').click());
+    await page.evaluate((s) => {
+      const g = window.understory;
+      const { sim, rig } = g;
+      g.setDressing(false);
+      sim.reset();
+      sim.player.place(s.x, s.z, s.yaw);
+      if (s.guardAhead) {
+        const a = sim.guards[0];
+        a.pos.x = s.x + Math.sin(s.yaw) * s.guardAhead - 0.8;
+        a.pos.z = s.z + Math.cos(s.yaw) * s.guardAhead;
+        a.facing = s.yaw + 2.6;
+      }
+      if (s.wear) g.wear(s.wear);
+      const render = g.renderer.render;
+      g.renderer.render = () => {};
+      rig.yaw = s.yaw + (s.cam ?? 0);
+      rig.pitch = 0.14;
+      rig.snap();
+      const cmd = g.input.command;
+      for (const [seconds, over] of s.run) {
+        let first = true;
+        g.input.command = () => {
+          const c = { moveX: 0, moveY: 0, sprint: false, slow: false, crouch: false, prone: false, action: false, ...over, yaw: s.yaw };
+          if (!first) c.crouch = c.prone = c.action = false;
+          first = false;
+          return c;
+        };
+        for (let i = 0; i < Math.round(seconds * 60); i++) g.frame(1 / 60);
+      }
+      g.input.command = cmd;
+      g.setDressing(!!s.dress);
+      if (s.dress) g.frame(1 / 60);
+      g.renderer.render = render;
+      g.frame(1 / 600);
+    }, s);
+  } else await page.evaluate(() => window.understory.frame(0.016));
+  await page.waitForTimeout(s?.dress ? 1500 : 150);
+  await page.screenshot({ path: `artifacts/${name}.jpg`, quality: 82, type: 'jpeg' });
+  console.log(name);
+}
+await browser.close();
