@@ -21,13 +21,16 @@ function masher(seed: number) {
       left = Math.floor(5 + r() * 110);
       const a = r() * Math.PI * 2;
       const m = r() < 0.15 ? 0 : r() < 0.2 ? 0.4 : 1;
-      c = { moveX: Math.cos(a) * m, moveY: Math.sin(a) * m, yaw: r() * 6.28, sprint: r() < 0.4, slow: r() < 0.15, crouch: false, prone: false, action: false };
+      c = { moveX: Math.cos(a) * m, moveY: Math.sin(a) * m, yaw: r() * 6.28, pitch: r() * 1.5 - 0.6, aim: r() < 0.25, sprint: r() < 0.4, slow: r() < 0.15, crouch: false, prone: false, action: false, interact: false, cancel: false };
     }
-    return { ...c, yaw: c.yaw + Math.sin(left * 0.05) * 0.4, crouch: r() < 0.008, prone: r() < 0.006, action: r() < 0.02 };
+    // Other buttons cancel a throw, so ease off them while aiming or nothing would ever fly.
+    const k = c.aim ? 0.08 : 1;
+    return { ...c, yaw: c.yaw + Math.sin(left * 0.05) * 0.4, crouch: r() < 0.008 * k, prone: r() < 0.006 * k, action: r() < 0.02 * k, interact: r() < 0.05 * k, cancel: r() < 0.004 * k };
   };
 }
 
 const modes = new Set<string>();
+let everThrown = 0;
 
 describe('the real level survives random play', () => {
   it.each(Array.from({ length: SEEDS }, (_, i) => i + 1 + Number(process.env.SOAK_FROM ?? 0)))('seed %i', async (seed) => {
@@ -38,6 +41,8 @@ describe('the real level survives random play', () => {
     let px = p.pos.x;
     let pz = p.pos.z;
     let embedded = 0;
+    let broken = 0;
+    const supply = valley.pickups.length + Object.values(valley.carrying).reduce((a, b) => a + b, 0);
     const problems: string[] = [];
     for (let i = 0; i < MINUTES * 3600; i++) {
       if (i % 1500 === 0) {
@@ -46,6 +51,8 @@ describe('the real level survives random play', () => {
           const x = (r() * 2 - 1) * 54;
           const z = (r() * 2 - 1) * 54;
           if (!sim.nav.walkable(x, z)) continue;
+          // The guards' map is coarser than the walls, so also check a person fits here.
+          if (!sim.physics.bodyClear({ x, y: (sim.physics.ground(x, 50, z)?.y ?? 0) + 0.03, z }, TUNING.height.stand, TUNING.radius)) continue;
           sim.reset();
           p.place(x, z, r() * 6);
           break;
@@ -54,6 +61,18 @@ describe('the real level survives random play', () => {
       }
       if (r() < 0.01) sim.wear(UNIFORM_IDS[Math.floor(r() * UNIFORM_IDS.length)]);
       sim.step(next());
+      const { throwing } = sim;
+      if (i % 1500 === 0) broken = 0;
+      for (const e of sim.events) {
+        if (e.type === 'throw') everThrown++;
+        if (e.type === 'impact' && e.broke) broken++;
+      }
+      const held = Object.values(throwing.carried).reduce((a, b) => a + b, 0);
+      const all = held + throwing.pickups.length + throwing.flying.length + broken;
+      // One item may be between the hand and the air for a moment.
+      if (all !== supply && !(all === supply - 1 && throwing.busy)) problems.push(`items ${all} of ${supply} at ${i}`);
+      for (const f of [...throwing.flying, ...throwing.pickups])
+        if (!(f.pos.y > valley.height(f.pos.x, f.pos.z) - 0.3)) problems.push(`${f.kind} under the ground ${f.pos.x},${f.pos.y},${f.pos.z}`);
       if (sim.phase !== 'playing') {
         sim.phase = 'playing';
         for (const g of sim.guards) g.reset(sim.physics);
@@ -80,6 +99,7 @@ describe('the real level survives random play', () => {
   // Real falls are rare on this map, so 'air' has its own test in movement.test.ts.
   it('and between them those runs used every kind of movement', () => {
     expect([...modes]).toEqual(expect.arrayContaining(['cover', 'crouch', 'dive', 'ground', 'prone', 'roll', 'stand', 'vault']));
+    expect(everThrown).toBeGreaterThan(20);
   });
 
   it('replays exactly from the same commands', async () => {

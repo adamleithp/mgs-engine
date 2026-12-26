@@ -1,4 +1,5 @@
 import type { Surface } from './concealment';
+import type { ItemKind } from './items';
 import type { Vec3 } from './math';
 
 export type SolidShape =
@@ -40,4 +41,8 @@ export interface Level {
   spawn: { x: number; z: number; yaw: number };
   goal: { x: number; z: number; radius: number };
   patrols: PatrolRoute[];
+  /** Things lying around to pick up and throw. */
+  pickups: { kind: ItemKind; x: number; z: number }[];
+  /** What you set out with. */
+  carrying: Partial<Record<ItemKind, number>>;
 }

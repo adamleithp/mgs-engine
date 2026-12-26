@@ -27,23 +27,35 @@ export interface Command {
   moveY: number;
   /** Camera heading. */
   yaw: number;
+  /** Camera tilt, positive looking down. */
+  pitch: number;
+  /** Held to line up a throw; letting go throws. */
+  aim: boolean;
   sprint: boolean;
   slow: boolean;
   /** One-tick presses. */
   crouch: boolean;
   prone: boolean;
   action: boolean;
+  /** Pick up what is in reach. */
+  interact: boolean;
+  /** Back out of a throw. */
+  cancel: boolean;
 }
 
 export const idleCommand = (yaw = 0): Command => ({
   moveX: 0,
   moveY: 0,
   yaw,
+  pitch: 0,
+  aim: false,
   sprint: false,
   slow: false,
   crouch: false,
   prone: false,
   action: false,
+  interact: false,
+  cancel: false,
 });
 
 /** Every number that shapes how movement feels lives here. Metres, seconds, radians. */
@@ -71,8 +83,14 @@ export const TUNING = {
   proneProbe: 0.19,
   coverEnterTime: 0.16,
   coverSpeed: 0.6,
-  diveSpeed: 6.4,
-  diveTime: 0.8,
+  diveSpeed: 7,
+  /** Upward push of the leap. */
+  diveLift: 4.1,
+  diveTime: 0.95,
+  /** Speed lost per second once sliding on the ground. */
+  diveDrag: 15,
+  /** Fraction of normal speed while lining up a throw. */
+  aimSpeed: 0.55,
   rollSpeed: 2.7,
   rollTime: 0.62,
   vaultMin: 0.42,
@@ -130,6 +148,10 @@ export class Player {
   landing = 0;
   /** Crawling feet-first. */
   reversing = false;
+  /** Set by the simulation while lining up a throw: face where the camera faces and move with care. */
+  aiming = false;
+  /** Set on the first ground contact of a dive. */
+  diveLanded = false;
   events: PlayerEvent[] = [];
 
   private readonly physics: Physics;
@@ -169,6 +191,7 @@ export class Player {
     this.stepCarry = 0;
     this.coverPush = this.coverCooldown = this.coverEdgePush = 0;
     this.reversing = false;
+    this.aiming = false;
     this.setMode('ground');
   }
 
@@ -182,6 +205,7 @@ export class Player {
     else if (this.mode === 'dive') this.stepDive(dt);
     else if (this.mode === 'roll') this.stepRoll(dt);
     else {
+      if (this.aiming && this.mode === 'cover') this.leaveCover();
       this.handlePresses(cmd);
       if (this.mode === 'cover') this.stepCover(cmd, dt);
       else if (this.mode === 'ground' || this.mode === 'air') this.stepFree(cmd, dt);
@@ -283,6 +307,7 @@ export class Player {
     if (mag === 0) return 0;
     const slow = byLowness(this.lowness, TUNING.slowSpeed);
     const normal = byLowness(this.lowness, TUNING.normalSpeed);
+    if (this.aiming) return this.stance === 'prone' ? 0 : (cmd.slow ? slow : normal * TUNING.aimSpeed) * mag;
     if (cmd.sprint && mag > 0.6) return byLowness(this.lowness, TUNING.fastSpeed);
     if (cmd.slow) return slow * mag;
     return mag <= 0.5 ? (slow * mag) / 0.5 : lerp(slow, normal, (mag - 0.5) / 0.5);
@@ -294,7 +319,10 @@ export class Player {
     const prone = this.stance === 'prone';
     let target = this.targetSpeed(cmd, w.mag) * (1 - this.landing * 0.7);
 
-    if (w.mag > 0) {
+    if (this.aiming) {
+      this.reversing = false;
+      this.turn(turnToward(this.facing, cmd.yaw, byLowness(this.lowness, TUNING.turnRate) * 0.8 * dt));
+    } else if (w.mag > 0) {
       const wishYaw = yawOf(w.x, w.z);
       const off = Math.abs(angleDelta(this.facing, wishYaw));
       if (prone) {
@@ -322,7 +350,7 @@ export class Player {
       const sign = this.reversing ? -1 : 1;
       dirX = Math.sin(this.facing) * sign;
       dirZ = Math.cos(this.facing) * sign;
-    } else if (w.mag > 0 && this.speed > 1) {
+    } else if (w.mag > 0 && this.speed > 1 && !this.aiming) {
       const carry = clamp01((this.speed - 1) / 5) * 0.75;
       dirX = lerp(w.x, Math.sin(this.facing), carry);
       dirZ = lerp(w.z, Math.cos(this.facing), carry);
@@ -340,7 +368,7 @@ export class Player {
     }
 
     this.integrate(dt);
-    if (!prone && this.mode === 'ground' && !cmd.sprint) this.tryEnterCover(w, dt);
+    if (!prone && this.mode === 'ground' && !cmd.sprint && !this.aiming) this.tryEnterCover(w, dt);
     else this.coverPush = 0;
   }
 
@@ -704,13 +732,14 @@ export class Player {
     this.setMode('dive');
     this.vel.x = Math.sin(this.facing) * TUNING.diveSpeed;
     this.vel.z = Math.cos(this.facing) * TUNING.diveSpeed;
-    this.vel.y = 2.7;
+    this.vel.y = TUNING.diveLift;
+    this.diveLanded = false;
     this.events.push({ type: 'dive' });
   }
 
   private stepDive(dt: number) {
     this.vel.y = Math.max(this.vel.y - TUNING.gravity * dt, -TUNING.maxFall);
-    const drag = this.modeTime > 0.3 ? 9 : 0.5;
+    const drag = this.diveLanded ? TUNING.diveDrag : 0.5;
     const speed = Math.max(0, this.speed - drag * dt);
     const fx = Math.sin(this.facing);
     const fz = Math.cos(this.facing);
@@ -728,7 +757,8 @@ export class Player {
     this.pos.y += delta.y;
     this.pos.z += delta.z;
     if (grounded && this.vel.y < 0) {
-      if (this.vel.y < -3) this.events.push({ type: 'land', speed: -this.vel.y });
+      if (!this.diveLanded) this.events.push({ type: 'land', speed: Math.max(5, -this.vel.y) });
+      this.diveLanded = true;
       this.vel.y = 0;
       const g = this.physics.ground(this.pos.x, this.pos.y + 0.4, this.pos.z, 1.2);
       if (g) this.surface = g.surface;

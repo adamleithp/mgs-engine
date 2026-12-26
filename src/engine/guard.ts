@@ -23,7 +23,7 @@ export const GUARD_TUNING = {
   callRange: 32,
 };
 
-/** Something heard: a footstep, a landing, and later a thrown object. */
+/** Something heard: a footstep, a landing, a thrown object. */
 export interface Noise {
   pos: Vec3;
   radius: number;
@@ -53,6 +53,8 @@ export class Guard {
   /** Whether the player is in view this tick. */
   seeing = false;
   gait = 0;
+  /** The player has laid eyes on this guard at least once. */
+  known = false;
   readonly lastKnown: Point = { x: 0, z: 0 };
   readonly id: number;
 
@@ -83,6 +85,7 @@ export class Guard {
     this.state = 'patrol';
     this.notice = 0;
     this.seeing = false;
+    this.known = false;
     this.leg = 1 % this.route.points.length;
     this.wait = 0;
     this.path = [];

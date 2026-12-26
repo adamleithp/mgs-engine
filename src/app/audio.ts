@@ -1,4 +1,5 @@
 import type { Surface } from '../engine/concealment';
+import type { ItemKind } from '../engine/items';
 
 /** Every sound is synthesised here, so there are no audio files to license or load. */
 export class Sound {
@@ -76,6 +77,35 @@ export class Sound {
   cloth() {
     this.burst('bandpass', 2600, 0.7, 0.13, 0.2);
     this.burst('bandpass', 1800, 0.7, 0.1, 0.18, 0.13);
+  }
+
+  tick() {
+    this.burst('bandpass', 3200, 2, 0.07, 0.04);
+  }
+
+  whoosh() {
+    this.burst('bandpass', 1100, 1.4, 0.2, 0.16);
+    this.burst('bandpass', 2100, 1.2, 0.1, 0.12, 0.05);
+  }
+
+  /** `near` and `hard` are 0..1. */
+  impact(kind: ItemKind, near: number, hard: number) {
+    const v = near * (0.25 + 0.75 * hard);
+    if (kind === 'rock') {
+      this.burst('bandpass', 1300, 3, v * 0.7, 0.07);
+      this.burst('lowpass', 320, 1, v * 0.6, 0.1);
+    } else if (kind === 'brick') {
+      this.burst('lowpass', 260, 1.2, v * 0.95, 0.17);
+      this.burst('bandpass', 950, 1.6, v * 0.6, 0.1);
+    } else if (kind === 'bottle') {
+      this.burst('highpass', 4200, 1, v * 0.6, 0.28);
+      this.tones([[2637, 0], [3520, 0.02], [4186, 0.05], [3136, 0.09]], 'triangle', v * 0.09, 0.22);
+    } else this.tones([[830, 0], [1245, 0], [2090, 0.008]], 'triangle', v * 0.13, 0.2);
+  }
+
+  sense(on: boolean) {
+    this.tones(on ? [[98, 0], [147, 0.03]] : [[147, 0], [98, 0.03]], 'sine', 0.2, 0.5);
+    this.burst('bandpass', on ? 700 : 400, 1.5, 0.12, 0.3);
   }
 
   private tones(notes: [number, number][], type: OscillatorType, gain: number, length: number) {

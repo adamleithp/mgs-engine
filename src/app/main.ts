@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import './style.css';
 import { UNIFORM_IDS, type UniformId } from '../engine/concealment';
-import { angleDelta, clamp, lerp, yawOf, type Vec3 } from '../engine/math';
+import { angleDelta, clamp, damp, lerp, yawOf, type Vec3 } from '../engine/math';
+import { ITEM_KINDS, ITEMS, type ItemKind } from '../engine/items';
 import { Sim, TICK } from '../engine/sim';
 import { valley } from '../game/valley';
 import { CameraRig } from '../render/cameraRig';
 import { Character } from '../render/character';
+import { itemMesh } from '../render/itemModels';
+import { Puffs } from '../render/puffs';
+import { SENSED, SenseView } from '../render/senseView';
 import { Stage } from '../render/stage';
+import { ThrowView } from '../render/throwView';
 import { Sound } from './audio';
 import { DebugView } from './debug';
 import { Hud } from './hud';
@@ -43,10 +48,16 @@ async function boot() {
   stage.scene.add(scout.root, ...guards.map((g) => g.root));
   const rig = new CameraRig();
   const debug = new DebugView(stage.scene, $('#debug'));
+  const throwView = new ThrowView(stage.scene);
+  const puffs = new Puffs(stage.scene);
+  const senseView = new SenseView();
+  const inHand = Object.fromEntries(ITEM_KINDS.map((k) => [k, itemMesh(k)])) as Record<ItemKind, THREE.Mesh>;
   const sound = new Sound();
 
   let running = false;
   let dressing = false;
+  let sensing = false;
+  let sensed = 0;
   let peril = 0;
 
   const wear = (id: UniformId) => {
@@ -58,10 +69,23 @@ async function boot() {
   const cycle = (d: number) => wear(UNIFORM_IDS[(UNIFORM_IDS.indexOf(sim.uniform) + d + UNIFORM_IDS.length) % UNIFORM_IDS.length]);
   const setDressing = (on: boolean) => (dressing = on && running);
 
-  const hud = new Hud(wear, () => setDressing(!dressing));
+  const cycleItem = (d: number) => {
+    sim.hold(ITEM_KINDS[(ITEM_KINDS.indexOf(sim.throwing.selected) + d + ITEM_KINDS.length) % ITEM_KINDS.length]);
+    sound.tick();
+  };
+  const setSensing = (on: boolean) => {
+    if (on !== sensing) sound.sense(on);
+    sensing = on;
+  };
+
+  const hud = new Hud(wear, (kind) => sim.hold(kind), () => setDressing(!dressing));
   const input = new Input(canvas, {
     look: (x, y) => rig.look(x, y),
-    toggleWardrobe: () => setDressing(!dressing),
+    showSwitcher: setDressing,
+    cycleItem,
+    toggleSense: () => setSensing(!sensing),
+    aiming: () => sim.throwing.aiming,
+    lostMouse: () => hud.say('Throw cancelled. Click to carry on.', 2.5),
     cycleUniform: cycle,
     pickUniform: (i) => wear(UNIFORM_IDS[i]),
     swapShoulder: () => (rig.shoulder *= -1),
@@ -92,6 +116,7 @@ async function boot() {
   }
   const restart = () => {
     sim.reset();
+    sensing = false;
     rig.yaw = valley.spawn.yaw;
     rig.pitch = 0.12;
     rig.snap();
@@ -104,7 +129,7 @@ async function boot() {
     running = input.enabled = true;
     input.capture();
     setTimeout(() => {
-      if (running && !input.touch && !document.pointerLockElement) hud.say('Hold a mouse button and drag to look around', 4);
+      if (running && input.dragsToLook) hud.say('Hold the right mouse button and drag to look around', 4);
     }, 900);
     sound.start();
     canvas.focus();
@@ -122,7 +147,22 @@ async function boot() {
   function react() {
     for (const e of sim.events) {
       if (e.type === 'step') sound.step(e.surface, e.loudness);
-      else if (e.type === 'land') sound.thud(e.speed * 0.06);
+      else if (e.type === 'land') {
+        sound.thud(e.speed * 0.06);
+        const p = sim.player;
+        const ahead = p.mode === 'dive' ? 0.45 : 0;
+        puffs.dust({ x: p.pos.x + Math.sin(p.facing) * ahead, y: p.pos.y + 0.1, z: p.pos.z + Math.cos(p.facing) * ahead }, Math.min(16, 3 + e.speed * 2));
+        rig.bump(Math.min(1, e.speed * 0.09));
+      } else if (e.type === 'impact') {
+        const near = Math.max(0.12, 1 - sim.player.distanceTo(e.pos) / 45);
+        sound.impact(e.kind, near, Math.min(1, e.speed / 9));
+        if (e.broke) puffs.chips(e.pos, 22, '#9cc7a2');
+        else puffs.dust(e.pos, Math.min(9, 2 + e.speed));
+        if (e.kind === 'brick' && e.speed > 5) puffs.chips(e.pos, 7, '#a4553a');
+      } else if (e.type === 'throw') sound.whoosh();
+      else if (e.type === 'pickup' || e.type === 'aim') sound.tick();
+      else if (e.type === 'full') hud.say(`You can't carry more ${ITEMS[e.kind].plural}`);
+      else if (e.type === 'empty') hud.say(`No ${ITEMS[e.kind].plural}. Look for a glint on the ground.`, 2.4);
       else if (e.type === 'dive') sound.cloth();
       else if (e.type === 'roll' || e.type === 'traverse') sound.cloth();
       else if (e.type === 'blocked') hud.say(e.reason === 'no-headroom' ? 'No room to get up' : 'No room to lie down', 1.1);
@@ -151,7 +191,7 @@ async function boot() {
       bank -= TICK;
       Object.assign(previous.player, sim.player.pos);
       sim.guards.forEach((g, i) => Object.assign(previous.guards[i], g.pos));
-      sim.step(input.command(rig.yaw));
+      sim.step(input.command(rig.yaw, rig.pitch));
       react();
       if (!running) break;
     }
@@ -182,6 +222,9 @@ async function boot() {
         air: p.mode === 'air',
         cover: p.mode === 'cover',
         dive: p.mode === 'dive' ? p.modeTime : undefined,
+        aiming: sim.throwing.busy,
+        sinceThrow: sim.throwing.sinceThrow,
+        sincePickup: sim.throwing.sincePickup,
         roll: p.mode === 'roll' ? { t: p.modeTime / 0.62, side: p.rollSide } : undefined,
         vault: p.traverse && { t: p.modeTime / p.traverse.duration, lip: p.traverse.lip, climbing: p.traverse.kind === 'climb' },
       },
@@ -189,7 +232,9 @@ async function boot() {
       moving,
       dt,
     );
+    scout.hold(sim.throwing.busy ? inHand[sim.throwing.inHand] : null);
     sim.guards.forEach((g, i) => {
+      guards[i].setLayer(SENSED, g.known);
       const toward = angleDelta(g.facing, yawOf(p.pos.x - g.pos.x, p.pos.z - g.pos.z));
       guards[i].update(
         {
@@ -209,15 +254,19 @@ async function boot() {
     stage.plants.bodies.value[0].set(at.x, at.y, at.z, lerp(0.5, 0.85, p.lowness / 2));
 
     rig.zoom = input.zooming && running;
+    rig.aiming = sim.throwing.busy;
     rig.update({ pos: at, lowness: p.lowness, speed: p.speed, peek: p.coverEdge * rigSide(p.facing) }, sim.physics, dt);
     scout.setNear(rig.camera.position.distanceTo(new THREE.Vector3(at.x, at.y + p.height * 0.75, at.z)));
     stage.update(new THREE.Vector3(at.x, at.y, at.z), rig.camera.position, worldTime);
+    throwView.update(sim, rig.yaw, rig.pitch, rig.camera.position, worldTime, dt);
+    puffs.update(moving);
+    sensed = damp(sensed, sensing && running ? 1 : 0, 12, dt);
     if (sim.time > 60) hud.fadeHints();
     if (running) hud.update(sim, rig.yaw, dressing, dt);
     debug.update(sim, frameMs);
     peril = sim.guards.some((g) => g.state === 'alert') ? Math.min(1, peril + dt * 2) : Math.max(0, peril - dt);
     renderer.toneMappingExposure = EXPOSURE - peril * 0.1;
-    renderer.render(stage.scene, rig.camera);
+    senseView.render(renderer, stage.scene, rig.camera, sensed);
   }
 
   /** Cover edges are body-left/right; with your back to the wall the camera sees them mirrored. */
@@ -263,7 +312,7 @@ async function boot() {
 
   // The automated playtest drives the real page through this.
   Object.assign(window, {
-    understory: { sim, rig, input, wear, setDressing, renderer, stage, hold: () => (manual = true), frame },
+    understory: { sim, rig, input, wear, setDressing, setSensing, sensed: () => sensed, renderer, stage, hold: () => (manual = true), frame },
   });
   start.disabled = false;
   start.textContent = 'Play';

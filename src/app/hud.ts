@@ -1,4 +1,5 @@
 import { UNIFORM_IDS, UNIFORMS, type ConcealmentPart, type UniformId } from '../engine/concealment';
+import { CARRY_LIMIT, ITEM_KINDS, ITEMS, type ItemKind } from '../engine/items';
 import type { Sim } from '../engine/sim';
 import { fabricSwatch } from '../render/patterns';
 
@@ -17,11 +18,28 @@ export const KEYS: [string[], string][] = [
   [['C'], 'Crouch, or hold to lie down'],
   [['Z'], 'Lie down and crawl'],
   [['Space'], 'Vault, climb, dive, or roll'],
-  [['Tab'], 'Change camouflage'],
-  [['1–7'], 'Change at once'],
+  [['Tab'], 'Hold for the switcher: up and down for camouflage, left and right for items'],
+  [['1–7'], 'Change camouflage at once'],
+  [['E'], 'Pick up'],
+  [['Left mouse'], 'Hold to aim a throw, let go to throw, Esc to cancel'],
+  [['Q'], 'Sense, on or off'],
   [['Right mouse'], 'Look closer'],
   [['V'], 'Swap shoulder'],
 ];
+
+/** Simple silhouettes, drawn once each. */
+const ICONS: Record<ItemKind, string> = {
+  rock: '<path d="M9 33 6 23l8-11 13-3 12 8 3 11-7 8-15 3z"/><path class="cut" d="m14 12 7 9 18-4M21 21l-3 18"/>',
+  brick: '<path d="m5 20 27-8 11 7v11l-27 9-11-8z"/><path class="cut" d="m5 20 11 7 27-8M16 27v12"/>',
+  bottle: '<path d="M20 5h8v11c0 4 6 5 6 12v12c0 2-1 3-3 3H17c-2 0-3-1-3-3V28c0-7 6-8 6-12z"/><path class="cut" d="M20 10h8M14 31h20"/>',
+  tin: '<path d="M11 11c0-6 26-6 26 0v26c0 6-26 6-26 0z"/><path class="cut" d="M11 11c0 6 26 6 26 0M11 19c0 5 26 5 26 0M11 31c0 5 26 5 26 0"/>',
+};
+const icon = (kind: ItemKind) => {
+  const s = document.createElementNS(SVG, 'svg');
+  s.setAttribute('viewBox', '0 0 48 48');
+  s.innerHTML = ICONS[kind];
+  return s;
+};
 
 export class Hud {
   readonly root = $('#hud');
@@ -33,12 +51,17 @@ export class Hud {
   private readonly notice = $<SVGSVGElement>('#notice');
   private readonly cards: Record<UniformId, HTMLButtonElement>;
   private readonly worn = $('#worn');
+  private readonly held = $('#held');
+  private readonly prompt = $('#prompt');
+  private readonly items = {} as Record<ItemKind, HTMLButtonElement>;
+  private heldShown = '';
+  private promptShown = '';
   private readonly arcs: { back: SVGPathElement; front: SVGPathElement }[] = [];
   private readonly partValues = {} as Record<ConcealmentPart, HTMLElement>;
   private messageTimer = 0;
   private shown = '';
 
-  constructor(onPick: (id: UniformId) => void, onToggle: () => void) {
+  constructor(onPick: (id: UniformId) => void, onItem: (kind: ItemKind) => void, onToggle: () => void) {
     this.cards = {} as Record<UniformId, HTMLButtonElement>;
     UNIFORM_IDS.forEach((id, i) => {
       const b = document.createElement('button');
@@ -56,8 +79,25 @@ export class Hud {
       this.cards[id] = b;
       $('#cards').append(b);
     });
-    this.worn.addEventListener('click', onToggle);
-    this.worn.tabIndex = -1;
+    for (const kind of ITEM_KINDS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = -1;
+      const text = document.createElement('div');
+      const name = document.createElement('b');
+      name.textContent = ITEMS[kind].name;
+      const note = document.createElement('small');
+      note.textContent = `${ITEMS[kind].note}. Heard ${ITEMS[kind].noise} m away.`;
+      text.append(name, note);
+      b.append(icon(kind), document.createElement('span'), text);
+      b.addEventListener('click', () => onItem(kind));
+      this.items[kind] = b;
+      $('#items').append(b);
+    }
+    for (const b of [this.worn, this.held]) {
+      b.addEventListener('click', onToggle);
+      b.tabIndex = -1;
+    }
     for (const p of Object.keys(PART_NAMES) as ConcealmentPart[]) {
       const row = document.createElement('div');
       const dt = document.createElement('dt');
@@ -79,7 +119,7 @@ export class Hud {
       dd.textContent = what;
       $('#keys').append(dt, dd);
     }
-    for (const [key, what] of [['C', 'Crouch, hold to lie down'], ['Space', 'Vault, dive, roll'], ['Tab', 'Camouflage'], ['Shift', 'Sprint'], ['X', 'Walk']]) {
+    for (const [key, what] of [['C', 'Crouch, hold to lie down'], ['Space', 'Vault, dive, roll'], ['Tab', 'Camouflage and items'], ['Click', 'Hold to throw'], ['Q', 'Sense']]) {
       const li = document.createElement('li');
       li.append(what, cap(key));
       $('#hints').append(li);
@@ -119,6 +159,7 @@ export class Hud {
         c.getContext('2d')!.drawImage(fabricSwatch(sim.uniform), 0, 0, 120, 120, 0, 0, 44, 44);
       }
     }
+    this.updateHands(sim);
     this.root.classList.toggle('dressing', dressing);
     if (dressing) this.updateWardrobe(sim);
     this.updateNotice(sim, yaw);
@@ -130,7 +171,44 @@ export class Hud {
     $('#goal-arrow').style.rotate = `${yaw - Math.atan2(dx, dz)}rad`;
   }
 
+  private updateHands(sim: Sim) {
+    const t = sim.throwing;
+    const n = t.carried[t.selected];
+    const now = `${t.selected}${n}`;
+    if (now !== this.heldShown) {
+      this.heldShown = now;
+      this.held.querySelector('svg')?.remove();
+      this.held.prepend(icon(t.selected));
+      this.held.querySelector('b')!.textContent = ITEMS[t.selected].name;
+      this.held.querySelector('small')!.textContent = n ? `${n} of ${CARRY_LIMIT}` : 'none left';
+      this.held.classList.toggle('none', n === 0);
+    }
+    const near = t.aiming || sim.phase === 'caught' ? null : t.nearest();
+    const text = t.aiming ? 'aim' : near ? near.kind : '';
+    if (text === this.promptShown) return;
+    this.promptShown = text;
+    this.prompt.replaceChildren();
+    this.prompt.classList.toggle('aim', t.aiming);
+    const say = (key: string, what: string) => {
+      const k = document.createElement('kbd');
+      k.textContent = key;
+      const s = document.createElement('span');
+      s.append(k, what);
+      this.prompt.append(s);
+    };
+    if (t.aiming) {
+      say('Let go', 'Throw');
+      say('Esc', 'Cancel');
+    } else if (near) say('E', `Pick up ${near.kind}`);
+  }
+
   private updateWardrobe(sim: Sim) {
+    for (const kind of ITEM_KINDS) {
+      const b = this.items[kind];
+      b.querySelector('span')!.textContent = String(sim.throwing.carried[kind]);
+      b.setAttribute('aria-pressed', String(kind === sim.throwing.selected));
+      b.classList.toggle('none', sim.throwing.carried[kind] === 0);
+    }
     const values = UNIFORM_IDS.map((id) => sim.preview(id));
     const best = Math.max(...values);
     UNIFORM_IDS.forEach((id, i) => {

@@ -6,7 +6,7 @@ import { PoseSolver, type PoseInput } from '../src/render/pose';
 
 const still: PoseInput = {
   lowness: 0, speed: 0, travel: { x: 0, z: 1 }, gait: 0, time: 0, lookYaw: 0, lookPitch: 0, lean: 0,
-  landing: 0, air: 0, cover: 0, dive: 0, vault: null, floor: () => 0,
+  landing: 0, air: 0, cover: 0, dive: null, aim: 0, sinceThrow: 99, sincePickup: 99, vault: null, floor: () => 0,
 };
 
 const cycleLength = (low: number, v: number) => byLowness(low, [0.75 + 0.475 * v, 0.6 + 0.45 * v, 0.95]);
@@ -49,9 +49,10 @@ describe('animation', () => {
       for (const speed of [0, 1, 4, 7])
         for (const air of [0, 0.5, 1])
           for (const cover of [0, 1])
-            for (const dive of [0, 1])
+            for (const dive of [null, 0.05, 0.3, 0.6])
+              for (const aim of [0, 1])
               for (const gait of [0, 0.3, 0.7]) {
-                s.solve({ ...still, lowness, speed, air, cover, dive, gait, floor: (x, z) => x * 0.4 - z * 0.3 }, 1 / 60);
+                s.solve({ ...still, lowness, speed, air, cover, dive, aim, sinceThrow: aim ? gait * 0.5 : 99, sincePickup: gait * 0.6, gait, floor: (x, z) => x * 0.4 - z * 0.3 }, 1 / 60);
                 for (const b of BONES) {
                   const n = [...s.pos[b].toArray(), ...s.rot[b].toArray()];
                   expect(n.every(Number.isFinite), b).toBe(true);

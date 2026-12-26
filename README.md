@@ -30,6 +30,12 @@ The simulation steps at a fixed 60 times a second. Every input device becomes th
 - **Guards:** `GUARD_TUNING` in `src/engine/guard.ts`.
 - **In game:** press the backquote key for guard sight cones and live numbers.
 
-## Adding thrown distractions
+## Controls
 
-Guards already react to `sim.makeNoise({ pos, radius, source: 'object' })`, and a test covers it. What remains is an aiming mode, an arc drawn from a stepped trajectory using `Physics.ray`, and a call to `makeNoise` where the object lands.
+`CONTROLS` in `src/app/hud.ts` is the list shown in the menu; `src/app/input.ts` turns keyboard, mouse, gamepad and touch into commands. While a throw is being aimed, any button that isn't movement cancels it and does nothing else.
+
+## Throwing and the sense view
+
+- **Items:** `ITEMS` in `src/engine/items.ts` sets speed, noise radius, bounce and whether it shatters. `CARRY_LIMIT` is per kind. Where they lie is `pickups` in `src/game/valley.ts`.
+- **The arc:** `Throwing.predict` steps the same flight code as the thrown object, so the mark is where it first lands. The wide ring is how far the noise carries.
+- **Sense:** `Sim.watch` marks a guard `known` once they have been in view with a clear line to them; `src/render/senseView.ts` draws known guards in yellow over a black and white picture. They stay known until the next restart.

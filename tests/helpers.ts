@@ -22,6 +22,8 @@ export const field = (over: Partial<Level> = {}): Level => ({
   spawn: { x: 0, z: 0, yaw: 0 },
   goal: { x: 30, z: 30, radius: 1 },
   patrols: [],
+  pickups: [],
+  carrying: {},
   ...over,
 });
 
@@ -31,7 +33,7 @@ export const cmd = (over: Partial<Command> = {}): Command => ({ ...idleCommand()
 export function hold(sim: Sim, over: Partial<Command>, seconds: number, each?: () => void) {
   const n = Math.round(seconds * 60);
   for (let i = 0; i < n; i++) {
-    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false }));
+    sim.step(cmd(i === 0 ? over : { ...over, crouch: false, prone: false, action: false, interact: false, cancel: false }));
     each?.();
   }
 }

@@ -21,7 +21,13 @@ export interface PoseInput {
   landing: number;
   air: number;
   cover: number;
-  dive: number;
+  /** Seconds into a dive, or null. */
+  dive: number | null;
+  /** 0..1: arm drawn back to throw. */
+  aim: number;
+  /** Seconds since the last throw and the last pick-up. */
+  sinceThrow: number;
+  sincePickup: number;
   vault: { t: number; lip: THREE.Vector3; climbing: boolean } | null;
   /** Ground height relative to the feet at a point in body space. */
   floor(x: number, z: number): number;
@@ -100,8 +106,13 @@ export class PoseSolver {
 
     this.groundFeet(i, 1 - wProne, dt);
     if (i.air > 0) this.airborne(i);
-    if (i.dive > 0) this.diving(i);
+    this.pickingUp(i);
+    if (i.dive !== null) this.diving(i.dive);
     if (i.vault) this.vaulting(i.vault);
+    // Lying down, prop up on the chest to get the arm free.
+    const armed = Math.max(i.aim, this.followThrough(i));
+    m.chest = lerp(m.chest, m.chest * 0.55, armed);
+    m.head = lerp(m.head, 0.05, armed * wProne);
     this.assemble(i, wProne);
   }
 
@@ -269,18 +280,40 @@ export class PoseSolver {
     m.hands.forEach((h, n) => h.target.lerp(v(n ? -0.45 : 0.45, 1.2, 0.12), w));
   }
 
-  private diving(i: PoseInput) {
+  /**
+   * A leap in four beats: drive off the back leg, stretch out flat, tip head-down, then hit chest first
+   * with the legs flopping after. `t` is seconds since take-off.
+   */
+  private diving(t: number) {
     const m = this.mix;
-    const w = i.dive;
-    m.pelvis.lerp(v(0, 0.36, 0), w);
-    m.hips = lerp(m.hips, 1.35, w);
-    m.chest = lerp(m.chest, 1.3, w);
-    m.head = lerp(m.head, 0.5, w);
+    const w = smoothstep(0, 0.08, t) * (1 - smoothstep(0.72, 0.95, t));
+    const stretch = smoothstep(0.02, 0.22, t);
+    const tip = smoothstep(0.2, 0.44, t);
+    const land = smoothstep(0.42, 0.54, t);
+    const flop = Math.sin(Math.PI * clamp01((t - 0.44) / 0.3));
+    m.pelvis.lerp(v(0, lerp(lerp(lerp(0.82, 0.56, stretch), 0.44, tip), 0.16, land) + flop * 0.05, lerp(0, -0.06, land)), w);
+    m.hips = lerp(m.hips, lerp(lerp(0.75, 1.32, stretch), 1.72, tip) - land * 0.2, w);
+    m.chest = lerp(m.chest, lerp(lerp(0.85, 1.12, stretch), 1.62, tip) - land * 0.36, w);
+    m.head = lerp(m.head, lerp(lerp(0.4, 0.35, stretch), 0.8, tip) - land * 0.45, w);
+    const pelvis = m.pelvis;
     m.feet.forEach((f, n) => {
-      f.target.lerp(v(n ? -0.12 : 0.12, n ? 0.42 : 0.3, -0.84), w);
-      f.pitch = lerp(f.pitch, 1.3, w);
+      const side = n === 0 ? 1 : -1;
+      // The right leg pushes off last and trails lower.
+      const push = n === 0 ? v(0.12, pelvis.y - 0.45, 0.1) : v(-0.1, 0.12, -0.42);
+      const trail = v(side * 0.15, pelvis.y + (n === 0 ? 0.2 : 0.02) + tip * 0.14, n === 0 ? -0.66 : -0.8);
+      const down = v(side * 0.19, 0.08 + flop * (n === 0 ? 0.34 : 0.22), -0.84 + flop * 0.14);
+      f.target.lerp(push.lerp(trail, stretch).lerp(down, land), w);
+      f.pitch = lerp(f.pitch, 1.3, w * stretch);
+      f.pole.lerp(v(side * 0.35, -1, 0.3), w * (1 - land));
     });
-    m.hands.forEach((h, n) => h.target.lerp(v(n ? -0.17 : 0.17, 0.28, 1.0), w));
+    m.hands.forEach((h, n) => {
+      const side = n === 0 ? 1 : -1;
+      const swing = v(side * 0.28, pelvis.y + 0.5, 0.35);
+      const reach = v(side * 0.16, pelvis.y + lerp(0.34, -0.1, tip), 1.08);
+      const brace = v(side * 0.27, 0.05, 0.62);
+      h.target.lerp(swing.lerp(reach, stretch).lerp(brace, land), w);
+      h.pole.lerp(v(side, -0.4, -0.3), w);
+    });
   }
 
   private vaulting(a: NonNullable<PoseInput['vault']>) {
@@ -313,6 +346,21 @@ export class PoseSolver {
     });
   }
 
+  /** How much the arm still belongs to the throw after letting go. */
+  private followThrough(i: PoseInput) {
+    return 1 - smoothstep(0.3, 0.6, i.sinceThrow);
+  }
+
+  private pickingUp(i: PoseInput) {
+    const w = i.sincePickup < 0.5 ? Math.sin(Math.PI * clamp01(i.sincePickup / 0.5)) : 0;
+    if (w === 0) return;
+    const m = this.mix;
+    const upright = 1 - smoothstep(1, 2, i.lowness);
+    m.pelvis.y = lerp(m.pelvis.y, Math.min(m.pelvis.y, 0.55), w * upright);
+    m.chest += w * 0.55 * upright;
+    m.hands[1].target.lerp(v(-0.12, 0.08, lerp(0.7, 0.46, upright)), w);
+  }
+
   // ------------------------------------------------------------ bones
 
   private assemble(i: PoseInput, wProne: number) {
@@ -324,7 +372,10 @@ export class PoseSolver {
     const upright = 1 - wProne;
     q(m.hips, m.sway * 0.55 * upright, i.lean * 0.5 * upright + m.sway * 0.5 * wProne, rot.hips);
     q(lerp(m.hips, m.chest, 0.5), 0, i.lean * upright, rot.spine);
-    q(m.chest, -m.sway * upright, i.lean * upright - m.sway * 0.35 * wProne, rot.chest);
+    // Winding up turns the throwing shoulder back; letting go whips it through.
+    const thrown = this.followThrough(i);
+    const twist = -0.6 * i.aim * (1 - thrown) + lerp(-0.6, 0.5, smoothstep(0, 0.16, i.sinceThrow)) * thrown;
+    q(m.chest, -m.sway * upright + twist * lerp(1, 0.45, wProne), i.lean * upright - m.sway * 0.35 * wProne, rot.chest);
     const lookYaw = clamp(i.lookYaw, -1.25, 1.25);
     const headPitch = m.head + clamp(i.lookPitch, -0.6, 0.5);
     q(lerp(m.chest, headPitch, 0.55), lookYaw * 0.45, 0, rot.neck);
@@ -340,6 +391,7 @@ export class PoseSolver {
       const f = m.feet[n];
       this.leg(`thigh${s}`, `shin${s}`, `foot${s}`, f, n === 0 ? 0.12 : -0.12);
       const h = m.hands[n];
+      this.throwingArm(i, n, h);
       this.arm(`upperArm${s}`, `foreArm${s}`, `hand${s}`, h);
     });
   }
@@ -347,6 +399,26 @@ export class PoseSolver {
   /** Place a bone where its parent carries it. */
   private chain(b: Bone, parent: Bone) {
     this.pos[b].copy(bindV(b)).sub(bindV(parent)).applyQuaternion(this.rot[parent]).add(this.pos[parent]);
+  }
+
+  /** Hands of a throw, placed from the shoulders so it works standing, crouched or lying down. */
+  private throwingArm(i: PoseInput, n: number, h: Limb) {
+    const thrown = this.followThrough(i);
+    const w = Math.max(i.aim, thrown);
+    if (w < 0.01) return;
+    const side = n === 0 ? 1 : -1;
+    this.chain(`upperArm${SIDES[n]}`, 'chest');
+    const shoulder = this.pos[`upperArm${SIDES[n]}`];
+    const back = n === 0 ? v(-0.02, 0.0, 0.46) : v(-0.17, 0.2, -0.2);
+    if (thrown > 0) {
+      const t = i.sinceThrow;
+      const through = n === 0 ? v(0.12, -0.32, 0.12) : v(0.02, 0.2, 0.5).lerp(v(0.24, -0.34, 0.34), smoothstep(0.14, 0.34, t));
+      back.lerp(through, smoothstep(0.02, n === 0 ? 0.3 : 0.13, t));
+    }
+    const target = back.add(shoulder);
+    target.y = Math.max(target.y, 0.06);
+    h.target.lerp(target, w);
+    h.pole.lerp(v(side * 0.8, n === 0 ? -0.6 : -0.15, n === 0 ? -0.2 : -0.6), w);
   }
 
   private leg(a: Bone, b: Bone, end: Bone, l: Limb, turnout: number) {

@@ -21,6 +21,18 @@ const SCENES = {
   guardclose: { x: 1, z: -24, yaw: 1.2, run: [[0.05, {}]], guardAhead: 2.2, wear: 'slab' },
   uphill: { x: 6.5, z: 6, yaw: 0, cam: 1.0, run: [[1.2, { prone: true }], [2.2, { moveY: 1 }]], wear: 'strawgrass' },
   dive: { x: 0, z: 30, yaw: 1.9, cam: 0.3, run: [[0.8, { moveY: 1, sprint: true }], [0.25, { action: true }]] },
+  dive1: { x: 0, z: 30, yaw: 1.9, cam: 1.5, run: [[0.8, { moveY: 1, sprint: true }], [0.1, { action: true }]] },
+  dive2: { x: 0, z: 30, yaw: 1.9, cam: 1.5, run: [[0.8, { moveY: 1, sprint: true }], [0.28, { action: true }]] },
+  dive3: { x: 0, z: 30, yaw: 1.9, cam: 1.5, run: [[0.8, { moveY: 1, sprint: true }], [0.44, { action: true }]] },
+  dive4: { x: 0, z: 30, yaw: 1.9, cam: 1.5, run: [[0.8, { moveY: 1, sprint: true }], [0.62, { action: true }]] },
+  aim: { x: 6, z: 12, yaw: 2.6, run: [[0.8, { aim: true }]], give: { bottle: 3 }, item: 'bottle' },
+  aimcrouch: { x: 6, z: 12, yaw: 2.6, run: [[0.5, { crouch: true }], [0.8, { aim: true }]], give: { brick: 2 }, item: 'brick' },
+  aimprone: { x: 6, z: 12, yaw: 2.6, run: [[1.2, { prone: true }], [0.8, { aim: true }]] },
+  throw: { x: 6, z: 12, yaw: 2.6, cam: 1.2, run: [[0.8, { aim: true }], [0.14, {}]], give: { brick: 2 }, item: 'brick' },
+  pickup: { x: 0, z: 0, yaw: 3.0, cam: 1.2, run: [[0.5, {}]], beside: 'brick' },
+  picking: { x: 0, z: 0, yaw: 3.0, cam: 1.2, run: [[0.3, {}], [0.25, { interact: true }]], beside: 'brick' },
+  sense: { x: 1, z: -20, yaw: 3.0, run: [[1.5, {}]], sense: true },
+  throw2: { x: 6, z: 12, yaw: 2.6, cam: 1.2, run: [[0.8, { aim: true }], [0.34, {}]], give: { brick: 2 }, item: 'brick' },
   yard: { x: 1, z: -24, yaw: 3.0, run: [[0.4, { crouch: true }]], wear: 'slab' },
   wardrobe: { x: -30, z: -14, yaw: 2.4, run: [[0.6, { crouch: true }]], wear: 'scree', dress: true },
   guard: { x: 0, z: -1, yaw: 3.0, run: [[0.6, { crouch: true }]], guardAhead: 3 },
@@ -59,6 +71,14 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
         a.facing = s.yaw + 2.6;
       }
       if (s.wear) g.wear(s.wear);
+      Object.assign(sim.throwing.carried, s.give);
+      if (s.item) sim.hold(s.item);
+      if (s.beside) {
+        const it = sim.throwing.pickups.find((p) => p.kind === s.beside);
+        const [x, z] = [s.x + Math.sin(s.yaw) * 0.6, s.z + Math.cos(s.yaw) * 0.6];
+        Object.assign(it.pos, { x, y: sim.physics.ground(x, 50, z).y + 0.06, z });
+      }
+      g.setSensing(!!s.sense);
       const render = g.renderer.render;
       g.renderer.render = () => {};
       rig.yaw = s.yaw + (s.cam ?? 0);
@@ -68,8 +88,8 @@ for (const name of names.length ? names : Object.keys(SCENES)) {
       for (const [seconds, over] of s.run) {
         let first = true;
         g.input.command = () => {
-          const c = { moveX: 0, moveY: 0, sprint: false, slow: false, crouch: false, prone: false, action: false, ...over, yaw: s.yaw };
-          if (!first) c.crouch = c.prone = c.action = false;
+          const c = { moveX: 0, moveY: 0, sprint: false, slow: false, crouch: false, prone: false, action: false, interact: false, cancel: false, aim: false, pitch: rig.pitch, ...over, yaw: s.yaw };
+          if (!first) c.crouch = c.prone = c.action = c.interact = false;
           first = false;
           return c;
         };

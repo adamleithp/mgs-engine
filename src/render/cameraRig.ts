@@ -19,8 +19,12 @@ export class CameraRig {
   /** 1 looks over the right shoulder, -1 the left. */
   shoulder = 1;
   zoom = false;
+  /** Lining up a throw: closer, with the arc in clear view. */
+  aiming = false;
   private side = 1;
   private zoomed = 0;
+  private aimed = 0;
+  private shake = 0;
   private distance = 3;
   private readonly pivot = new THREE.Vector3();
   private started = false;
@@ -28,6 +32,10 @@ export class CameraRig {
   look(dx: number, dy: number) {
     this.yaw -= dx;
     this.pitch = clamp(this.pitch + dy, -0.75, 1.15);
+  }
+
+  bump(strength: number) {
+    this.shake = Math.max(this.shake, strength);
   }
 
   /** Jump straight to the subject, for restarts. */
@@ -45,13 +53,16 @@ export class CameraRig {
     this.pivot.z = damp(this.pivot.z, goal.z, 22, dt);
     this.pivot.y = damp(this.pivot.y, goal.y, 11, dt);
     this.zoomed = damp(this.zoomed, this.zoom ? 1 : 0, 10, dt);
+    this.aimed = damp(this.aimed, this.aiming ? 1 : 0, 9, dt);
+    this.shake = damp(this.shake, 0, 9, dt);
     this.side = damp(this.side, s.peek !== 0 ? s.peek * 1.6 : this.shoulder, 7, dt);
 
     const f = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const fast = clamp((s.speed - 3) / 3.5, 0, 1);
-    const back = lerp(byLowness(s.lowness, [2.9, 2.65, 2.75]) + fast * 0.55, 1.35, this.zoomed);
-    const out = lerp(0.46, 0.5, this.zoomed) * this.side;
+    const rest = lerp(byLowness(s.lowness, [2.9, 2.65, 2.75]) + fast * 0.55, 2.1, this.aimed);
+    const back = lerp(rest, 1.35, this.zoomed);
+    const out = lerp(lerp(0.46, 0.62, this.aimed), 0.5, this.zoomed) * this.side;
 
     // Step sideways to the shoulder first, then back, and stop at whatever is in the way.
     const sweep = (from: THREE.Vector3, move: THREE.Vector3) => {
@@ -65,6 +76,7 @@ export class CameraRig {
     // Pull in at once, ease back out.
     this.distance = free < this.distance ? free : damp(this.distance, free, 6, dt);
     this.camera.position.copy(shoulder).addScaledVector(f, -this.distance);
+    this.camera.position.y += Math.sin(this.shake * 40) * this.shake * 0.05;
     this.camera.lookAt(this.camera.position.clone().add(f));
     const fov = lerp(58 + fast * 6, 34, this.zoomed);
     if (Math.abs(fov - this.camera.fov) > 0.01) {

@@ -20,7 +20,11 @@ export interface CharacterView {
   landing?: number;
   air?: boolean;
   cover?: boolean;
+  /** Seconds into a dive. */
   dive?: number;
+  aiming?: boolean;
+  sinceThrow?: number;
+  sincePickup?: number;
   /** 0..1 progress and direction of a sideways roll. */
   roll?: { t: number; side: number };
   vault?: { t: number; lip: Vec3; climbing: boolean } | null;
@@ -46,10 +50,12 @@ export class Character {
   private lean = 0;
   private air = 0;
   private cover = 0;
-  private dive = 0;
+  private aim = 0;
   private lookYaw = 0;
   private lookPitch = 0;
   private speed = 0;
+  private held: THREE.Object3D | null = null;
+  private layered = false;
   private wear: { fabrics: Record<UniformId, THREE.Texture>; uniforms: Record<string, THREE.IUniform>; now: UniformId } | null = null;
 
   constructor(kind: 'scout' | 'guard') {
@@ -160,7 +166,7 @@ vec3 cloth(sampler2D t) {
     const local = (x: number, z: number) => ({ x: x * k - z * s, z: x * s + z * k });
     const world = (x: number, z: number) => ({ x: c.pos.x + x * k + z * s, z: c.pos.z - x * s + z * k });
 
-    const direct = !!(c.vault || c.air || c.dive);
+    const direct = !!(c.vault || c.air || c.dive !== undefined);
     if (this.smoothY === null || Math.abs(this.smoothY - c.pos.y) > 0.8 || direct) this.smoothY = c.pos.y;
     this.smoothY = damp(this.smoothY, c.pos.y, 16, dt);
     const y = this.smoothY;
@@ -183,10 +189,10 @@ vec3 cloth(sampler2D t) {
     this.cover = damp(this.cover, c.cover ? 1 : 0, 9, dt);
     this.lookYaw = damp(this.lookYaw, c.lookYaw, 8, dt);
     this.lookPitch = damp(this.lookPitch, c.lookPitch, 8, dt);
-    this.dive = damp(this.dive, c.dive !== undefined ? 1 - smoothstep(0.45, 0.95, c.dive) : 0, 14, dt);
+    this.aim = damp(this.aim, c.aiming ? 1 : 0, 13, dt);
 
     // Lying down, lay the whole body along the slope.
-    const flat = c.vault || c.dive !== undefined ? 0 : smoothstep(1.2, 2, c.lowness);
+    const flat = c.vault ? 0 : smoothstep(1.2, 2, c.lowness) * (c.dive === undefined ? 1 : smoothstep(0.45, 0.8, c.dive));
     const slope = flat > 0 ? Math.atan2(height(0, -0.65) - height(0, 0.65), 1.3) * flat : 0;
     const bank = flat > 0 ? Math.atan2(height(0.3, 0) - height(-0.3, 0), 0.6) * flat : 0;
     this.tilt = damp(this.tilt, clamp(slope, -0.7, 0.7), 10, dt);
@@ -210,7 +216,10 @@ vec3 cloth(sampler2D t) {
         landing: c.landing ?? 0,
         air: this.air,
         cover: this.cover,
-        dive: this.dive,
+        dive: c.dive ?? null,
+        aim: this.aim,
+        sinceThrow: c.sinceThrow ?? 99,
+        sincePickup: c.sincePickup ?? 99,
         vault,
         floor: height,
       },
@@ -226,6 +235,24 @@ vec3 cloth(sampler2D t) {
     this.root.rotation.set(this.tilt, c.facing, this.bank + roll);
     const side = Math.sin(roll) * R;
     this.root.position.set(c.pos.x + side * k, y + (1 - Math.cos(roll)) * R, c.pos.z - side * s);
+  }
+
+  /** Put something in the right hand, or empty it. */
+  hold(o: THREE.Object3D | null) {
+    if (this.held === o) return;
+    this.held?.removeFromParent();
+    this.held = o;
+    if (!o) return;
+    const [wrist, tip] = BIND.handR;
+    o.position.set((tip[0] - wrist[0]) * 1.05, (tip[1] - wrist[1]) * 1.05, 0.045);
+    this.bones[BONES.indexOf('handR')].add(o);
+  }
+
+  /** Show or hide this body on an extra render layer. */
+  setLayer(layer: number, on: boolean) {
+    if (on === this.layered) return;
+    this.layered = on;
+    this.root.traverse((o) => (on ? o.layers.enable(layer) : o.layers.disable(layer)));
   }
 
   /** Hide the body when the camera is pushed right up against it. */

@@ -8,9 +8,11 @@ import {
 } from './concealment';
 import { Guard, GUARD_TUNING, type GuardEvent, type Noise, type Target } from './guard';
 import type { Level } from './level';
-import { damp, dist2d, vec3, type Vec3 } from './math';
+import { ITEMS, type ItemKind } from './items';
+import { angleDelta, damp, dist2d, vec3, yawOf, type Vec3 } from './math';
 import { NavGrid } from './nav';
 import { loadPhysics, Physics } from './physics';
+import { Throwing, type ThrowEvent } from './throwing';
 import { Player, type Command, type PlayerEvent } from './player';
 
 /** The simulation always advances in steps of this length, whatever the display does. */
@@ -20,6 +22,7 @@ export type Phase = 'playing' | 'caught' | 'reached';
 export type SimEvent =
   | PlayerEvent
   | GuardEvent
+  | ThrowEvent
   | { type: 'uniform'; uniform: UniformId }
   | { type: 'reached' };
 
@@ -33,6 +36,7 @@ export class Sim {
   readonly nav: NavGrid;
   readonly player: Player;
   readonly guards: Guard[];
+  readonly throwing: Throwing;
   phase: Phase = 'playing';
   uniform: UniformId = 'fieldcoat';
   /** 0..100, eased slightly so it reads as a dial rather than a flicker. */
@@ -55,6 +59,7 @@ export class Sim {
     this.physics = new Physics(level, TICK);
     this.nav = new NavGrid(level);
     this.player = new Player(this.physics);
+    this.throwing = new Throwing(this.physics, this.player);
     this.guards = level.patrols.map((r, i) => new Guard(i, r));
     this.guardBodies = this.guards.map(() =>
       this.physics.createBody('actor', GUARD_TUNING.height, GUARD_TUNING.radius),
@@ -66,6 +71,7 @@ export class Sim {
   reset() {
     const s = this.level.spawn;
     this.player.place(s.x, s.z, s.yaw);
+    this.throwing.reset(this.level.carrying, this.level.pickups);
     for (const g of this.guards) g.reset(this.physics);
     this.syncGuards();
     this.phase = 'playing';
@@ -88,10 +94,11 @@ export class Sim {
     return computeConcealment({ ...this.concealmentInput(), uniform }).hidden;
   }
 
-  /**
-   * Make a sound in the world. Guards in earshot go and look.
-   * Thrown distractions will call this with source 'object' when they land.
-   */
+  hold(item: ItemKind) {
+    this.throwing.select(item);
+  }
+
+  /** Make a sound in the world. Guards in earshot go and look. */
   makeNoise(n: Noise) {
     this.noises.push(n);
   }
@@ -154,6 +161,8 @@ export class Sim {
     if (this.phase === 'caught') return;
     this.time += TICK;
 
+    cmd = this.throwing.handle(cmd, TICK);
+    this.player.aiming = this.throwing.busy;
     this.player.step(cmd, TICK);
     for (const e of this.player.events) {
       this.events.push(e);
@@ -161,6 +170,8 @@ export class Sim {
       if (noise > 0) this.makeNoise({ pos: { ...this.player.pos }, radius: noise, source: 'player' });
     }
 
+    this.stepThrown();
+    this.watch(cmd.yaw);
     this.concealment = computeConcealment(this.concealmentInput());
     this.hidden = damp(this.hidden, this.concealment.hidden, 7, TICK);
 
@@ -200,6 +211,41 @@ export class Sim {
     }
   }
 
+  private stepThrown() {
+    this.throwing.step(
+      TICK,
+      (f, loudness) => this.makeNoise({ pos: { ...f.pos }, radius: loudness, source: 'object' }),
+      (f) => {
+        if (f.bounces > 0) return false;
+        const hit = this.guards.find(
+          (g) => dist2d(g.pos, f.pos) < GUARD_TUNING.radius && f.pos.y > g.pos.y && f.pos.y < g.pos.y + GUARD_TUNING.height,
+        );
+        if (!hit) return false;
+        // Being hit tells them roughly where it came from, which is rarely what you want.
+        const said: GuardEvent[] = [];
+        hit.hear({ pos: f.from, radius: 60, source: 'object' }, said);
+        this.events.push(...said);
+        this.makeNoise({ pos: { ...f.pos }, radius: ITEMS[f.kind].noise * 0.5, source: 'object' });
+        return true;
+      },
+    );
+    this.events.push(...this.throwing.events);
+  }
+
+  /** Remember every guard the player has had a clear view of, for the sense view. */
+  private watch(yaw: number) {
+    const p = this.player;
+    const eye = { x: p.pos.x, y: p.pos.y + p.height, z: p.pos.z };
+    // The view is from over the shoulder, so someone right beside the player is in the picture too.
+    const x = p.pos.x - Math.sin(yaw) * 2.8;
+    const z = p.pos.z - Math.cos(yaw) * 2.8;
+    for (const g of this.guards) {
+      if (g.known) continue;
+      if (dist2d(g.pos, p.pos) > 65 || Math.abs(angleDelta(yaw, yawOf(g.pos.x - x, g.pos.z - z))) > 0.75) continue;
+      g.known = !this.physics.blocked(eye, { x: g.pos.x, y: g.pos.y + 1.55, z: g.pos.z });
+    }
+  }
+
   /** A compact fingerprint of everything that matters, for replay checks. */
   snapshot() {
     const p = this.player;
@@ -210,6 +256,8 @@ export class Sim {
       mode: p.mode,
       hidden: this.hidden,
       phase: this.phase,
+      carried: { ...this.throwing.carried },
+      lying: this.throwing.pickups.length,
       guards: this.guards.map((g) => [g.pos.x, g.pos.z, g.notice, g.state] as const),
     };
   }

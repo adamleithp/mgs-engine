@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Understory</title>
-<meta name="claude:search" content="Understory is an original third-person stealth game that runs in the browser. You cross a wooded valley to a relay mast, walking, crouching and crawling past guards. A live percentage shows how hidden you are, and you can change camouflage at any moment. It is drawn in warm late-afternoon light with a minimal overlay.">
+<meta name="claude:search" content="Understory is an original third-person stealth game that runs in the browser. You cross a wooded valley to a relay mast, walking, crouching and crawling past guards. A live percentage shows how hidden you are, and you can change camouflage at any moment, throw rocks and bottles to distract guards, and sense the ones you have seen. It is drawn in warm late-afternoon light with a minimal overlay.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600&family=Saira+Extra+Condensed:wght@500;600&display=swap">
 </head>
@@ -11,9 +11,12 @@
 <canvas id="view" tabindex="0" aria-label="Game view"></canvas>
 <div id="hud" hidden>
   <div id="vignette"></div>
-  <section id="wardrobe" aria-label="Change camouflage">
-    <dl id="parts"></dl>
+  <section id="wardrobe" aria-label="Change camouflage and item">
     <div id="cards"></div>
+    <div id="across">
+      <dl id="parts"></dl>
+      <div id="items"></div>
+    </div>
   </section>
   <svg id="notice" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
   <p id="message" role="status"></p>
@@ -23,12 +26,17 @@
     <div class="bar"><i id="fill"></i></div>
     <p id="seen"></p>
     <button id="worn" type="button"><canvas width="44" height="44"></canvas><span><b></b><small></small></span></button>
+    <button id="held" type="button"><span><b></b><small></small></span></button>
   </section>
+  <div id="prompt"></div>
   <ul id="hints"></ul>
   <pre id="debug" hidden></pre>
   <div id="touch" hidden>
     <div id="stick"><i></i></div>
     <div class="pads">
+      <button data-aim type="button">Throw</button>
+      <button data-press="interact" type="button">Pick up</button>
+      <button data-sense type="button">Sense</button>
       <button data-press="action" type="button">Vault</button>
       <button data-press="crouch" type="button">Crouch</button>
       <button data-press="prone" type="button">Crawl</button>
@@ -39,7 +47,7 @@
 <main id="menu">
   <div class="sheet">
     <h1 id="menu-title">Understory</h1>
-    <p id="menu-text">Cross the valley and reach the relay mast without being caught. Stay low, move slowly, and wear what the ground is wearing.</p>
+    <p id="menu-text">Cross the valley and reach the relay mast without being caught. Stay low, move slowly, wear what the ground is wearing, and throw something when you need them looking elsewhere.</p>
     <button id="start" type="button" disabled>Loading</button>
     <dl id="keys"></dl>
   </div>

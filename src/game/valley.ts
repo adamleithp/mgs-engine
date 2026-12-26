@@ -233,6 +233,20 @@ export const valley: Level = {
   sun: SUN,
   spawn: SPAWN,
   goal: { x: -1.5, z: -48.4, radius: 2 },
+  carrying: { rock: 2 },
+  pickups: [
+    // In the wood, on the way down.
+    { kind: 'rock', x: 4.5, z: 43.5 }, { kind: 'bottle', x: 6.8, z: 34.8 }, { kind: 'rock', x: -5, z: 39 }, { kind: 'tin', x: -7.2, z: 40.2 },
+    // Fallen stones along the field walls.
+    { kind: 'brick', x: 1.2, z: 17 }, { kind: 'brick', x: 5.6, z: 16.6 }, { kind: 'rock', x: -8, z: 15.8 }, { kind: 'brick', x: -11, z: 13.4 },
+    { kind: 'rock', x: 18.4, z: 13 }, { kind: 'brick', x: 22, z: 10.6 }, { kind: 'rock', x: 8, z: 3.4 }, { kind: 'rock', x: -5.4, z: 2 },
+    { kind: 'tin', x: 2.2, z: -4.2 }, { kind: 'rock', x: -25.6, z: 2.6 }, { kind: 'rock', x: -28.6, z: -12 }, { kind: 'rock', x: -27, z: -34 },
+    { kind: 'brick', x: -9, z: -12.8 }, { kind: 'brick', x: 13, z: -12.4 }, { kind: 'tin', x: 7, z: -18.4 },
+    // Around the station.
+    { kind: 'brick', x: 11.4, z: -18.9 }, { kind: 'brick', x: 13.2, z: -18.6 }, { kind: 'bottle', x: -6.4, z: -26.6 }, { kind: 'tin', x: 5.6, z: -30.8 },
+    { kind: 'bottle', x: -14.8, z: -31 }, { kind: 'brick', x: -18.6, z: -36 }, { kind: 'tin', x: -5.8, z: -40.4 }, { kind: 'bottle', x: 3.2, z: -36.4 },
+    { kind: 'brick', x: 22, z: -44.8 }, { kind: 'bottle', x: 17.4, z: -30.4 },
+  ],
   patrols: [
     // Meadow walker, crossing the open ground between grass stands.
     { points: [{ x: -11, z: -4.5, wait: 3 }, { x: 0, z: 6.5, wait: 1 }, { x: 16, z: 4, wait: 4 }, { x: 2, z: -11, wait: 2 }] },
