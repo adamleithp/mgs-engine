@@ -15,7 +15,7 @@ func _init(workbench: Workbench) -> void:
 @abstract func hint() -> String
 
 
-func press(_at: Pointer, _picked: Mark) -> void:
+func press(_at: Pointer, _picked: Handle) -> void:
 	pass
 
 

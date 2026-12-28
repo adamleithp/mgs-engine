@@ -10,6 +10,7 @@ var physics := PhysicsWorld.new()
 var bodies: LevelBodies
 var history: EditHistory
 var selection := Selection.new()
+var layers := Layers.new()
 var playhead: Playhead
 var onlooker := Onlooker.new()
 var camera: GodCamera
@@ -32,6 +33,10 @@ func _init(opened: Level) -> void:
 
 func say(what: String) -> void:
 	told.emit(what)
+
+
+func take_up_tool(index: int) -> void:
+	take_up(Toolbox.make(index, self))
 
 
 func take_up(next: EditTool) -> void:
@@ -78,6 +83,19 @@ func edit_guard(label: String, change: Callable) -> void:
 	history.once(label, selection.guard, twin.write())
 
 
+func edit_stop(label: String, change: Callable) -> void:
+	var index := selection.stop
+	edit_guard(label, func(twin: GuardPost) -> void: change.call(twin.stops[index]))
+
+
+func retime_stop(label: String, change: Callable, tick: int) -> void:
+	if not selection.guard or selection.stop == Selection.NONE:
+		say("Select one of a guard's stops first")
+		return
+	var index := selection.stop
+	edit_guard(label, func(twin: GuardPost) -> void: change.call(twin, index, tick, true))
+
+
 func edit(label: String, changes: Dictionary) -> void:
 	var written := selection.subject.write()
 	written.merge(changes, true)
@@ -85,11 +103,11 @@ func edit(label: String, changes: Dictionary) -> void:
 
 
 func arrive_now() -> void:
-	_time_stop("Arrive now", Timetable.arrive.bind(true))
+	retime_stop("Arrive now", Timetable.arrive, playhead.tick)
 
 
 func leave_now() -> void:
-	_time_stop("Leave now", Timetable.leave.bind(true))
+	retime_stop("Leave now", Timetable.leave, playhead.tick)
 
 
 func turn_selected(by: float) -> void:
@@ -97,14 +115,13 @@ func turn_selected(by: float) -> void:
 	if guard:
 		if selection.stop == Selection.NONE:
 			return
-		var index := selection.stop
-		var stop := guard.stops[index]
+		var stop := guard.stops[selection.stop]
 		var from := stop.faces
 		if is_nan(from):
 			var pose := RoundPose.new()
 			guard.round.sample(stop.arrives, pose)
 			from = pose.facing
-		edit_guard("Turn", func(twin: GuardPost) -> void: twin.stops[index].faces = wrapf(from + by, -PI, PI))
+		edit_stop("Turn", func(turned: Stop) -> void: turned.faces = wrapf(from + by, -PI, PI))
 	elif selection.subject is Prop or selection.subject is Checkpoint:
 		var yaw: float = selection.subject.write().yaw
 		edit("Turn", {yaw = wrapf(yaw + by, -PI, PI)})
@@ -161,6 +178,16 @@ func duplicate_selected(at: Vector2) -> void:
 	add("Duplicate %s" % subject.id, twin)
 
 
+func look_at_selected() -> void:
+	if selection.subject:
+		camera.frame(selection.spot, 25.0)
+
+
+func save() -> void:
+	history.save()
+	say("Saved. The editor also saves by itself.")
+
+
 func add(label: String, placed: Placement) -> void:
 	history.begin(label)
 	history.add(placed)
@@ -182,7 +209,7 @@ func checkpoint_here(at: Vector2) -> Checkpoint:
 	made.name = "%s, %s" % [level.place_near(at).name, LevelClock.text(playhead.tick).get_slice("+", 0)]
 	made.move_to(at)
 	made.tick = playhead.tick
-	made.yaw = camera.global_rotation.y + PI
+	made.yaw = camera.heading
 	made.stance = Stance.Kind.CROUCH
 	made.uniform = level.spawn.uniform
 	made.carrying = level.spawn.carrying.duplicate()
@@ -192,15 +219,6 @@ func checkpoint_here(at: Vector2) -> Checkpoint:
 func play_from_selected() -> void:
 	var chosen := selection.subject as Checkpoint
 	play_asked.emit(chosen if chosen else level.spawn)
-
-
-func _time_stop(label: String, change: Callable) -> void:
-	if not selection.guard or selection.stop == Selection.NONE:
-		say("Select one of a guard's stops first")
-		return
-	var index := selection.stop
-	var tick := playhead.tick
-	edit_guard(label, func(twin: GuardPost) -> void: change.call(twin, index, tick))
 
 
 func _go_to_name(wanted: String) -> bool:

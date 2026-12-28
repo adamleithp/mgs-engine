@@ -10,7 +10,7 @@ func hint() -> String:
 	return "Click where a new guard appears at %s, then keep clicking to give them a walk." % LevelClock.text(bench.playhead.tick)
 
 
-func press(at: Pointer, _picked: Mark) -> void:
+func press(at: Pointer, _picked: Handle) -> void:
 	if not at.on_ground:
 		return
 	var id := bench.level.unused_id(GuardPost.new())

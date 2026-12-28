@@ -15,16 +15,19 @@ const LENS := 50.0
 const PAN_GESTURE := 0.012
 
 var overhead := false
+var heading: float:
+	get:
+		return wrapf(global_rotation.y + PI, -PI, PI)
 
 var _level: Level
 var _pivot := Vector3.ZERO
 var _yaw := 0.0
 var _pitch := 0.95
 var _reach := 90.0
-var _shown_pivot := Vector3.ZERO
-var _shown_yaw := 0.0
-var _shown_pitch := 0.95
-var _shown_reach := 90.0
+var _shown_pivot := _pivot
+var _shown_yaw := _yaw
+var _shown_pitch := _pitch
+var _shown_reach := _reach
 
 
 func _init(level: Level) -> void:
@@ -32,14 +35,14 @@ func _init(level: Level) -> void:
 	fov = LENS
 	near = 0.2
 	far = 1200.0
-	_jump()
+	_place()
 
 
-func step(delta: float, keys: Vector2, turning: float, hurried: bool) -> bool:
+func step(delta: float, keys: Vector2, turning: float, hurried: bool) -> void:
 	if keys != Vector2.ZERO:
 		_slide(keys * _reach * KEY_PAN * delta * (2.5 if hurried else 1.0))
 	_yaw += turning * KEY_TURN * delta
-	return _ease(delta)
+	_ease(delta)
 
 
 func turn(by: Vector2) -> void:
@@ -78,19 +81,6 @@ func toggle_overhead() -> void:
 	overhead = not overhead
 
 
-func view() -> Dictionary:
-	return {pivot = _pivot, yaw = _yaw, pitch = _pitch, reach = _reach, overhead = overhead}
-
-
-func restore(held: Dictionary) -> void:
-	_pivot = held.pivot
-	_yaw = held.yaw
-	_pitch = held.pitch
-	_reach = held.reach
-	overhead = held.overhead
-	_jump()
-
-
 func ground_under(screen: Vector2) -> Vector3:
 	var from := project_ray_origin(screen)
 	var along := project_ray_normal(screen)
@@ -127,22 +117,12 @@ func _metres_per_pixel(view_height: float) -> float:
 	return 2.0 * _reach * tan(deg_to_rad(LENS) * 0.5) / view_height
 
 
-func _ease(delta: float) -> bool:
-	var held := global_transform
+func _ease(delta: float) -> void:
 	var share := 1.0 - exp(-SETTLE * delta)
 	_shown_pivot = _shown_pivot.lerp(_pivot, share)
 	_shown_yaw = lerp_angle(_shown_yaw, _yaw, share)
 	_shown_pitch = lerpf(_shown_pitch, FLAT_PITCH if overhead else _pitch, share)
 	_shown_reach = lerpf(_shown_reach, _reach, share)
-	_place()
-	return not held.is_equal_approx(global_transform)
-
-
-func _jump() -> void:
-	_shown_pivot = _pivot
-	_shown_yaw = _yaw
-	_shown_pitch = FLAT_PITCH if overhead else _pitch
-	_shown_reach = _reach
 	_place()
 
 

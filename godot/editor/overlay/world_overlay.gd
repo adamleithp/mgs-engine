@@ -7,14 +7,10 @@ const PREVIEW_DASH := 0.9
 
 var poses: Dictionary[String, RoundPose] = {}
 var watch: WatchMap
-var show_routes := true
-var show_sight := true
-var show_watch := false
-var show_grid := true
 
 
 class Shown:
-	var figure: GuardFigure
+	var figure: Character
 	var fan: SightFan
 	var route: RouteRibbon
 
@@ -27,6 +23,7 @@ var _frame := SelectionFrame.new()
 var _preview := Ribbon.new(2.4, PREVIEW_DASH)
 var _trail := Ribbon.new(2.0)
 var _survey_from := 0
+var _posed_at := 0.0
 var _ahead := RoundPose.new()
 
 
@@ -43,27 +40,23 @@ func _init(bench: Workbench, view: LevelView) -> void:
 	bench.level.removed.connect(_on_removed)
 	bench.onlooker.changed.connect(_resurvey)
 	bench.selection.changed.connect(_surround)
+	bench.layers.changed.connect(_apply_layers)
 
 
 func step() -> void:
 	_pose_guards()
-	if show_sight:
+	if _bench.layers.shows(Layers.Kind.SIGHT):
 		_survey()
-	if show_watch:
+	if _bench.layers.shows(Layers.Kind.WATCHED):
 		watch.step()
-
-
-func apply_layers() -> void:
-	_ground.show_grid(show_grid)
-	_ground.show_watch(show_watch, watch.texture)
-	for id in _guards:
-		_guards[id].route.visible = show_routes
-		if not show_sight:
-			_guards[id].fan.visible = false
 
 
 func hover(at: Vector2) -> void:
 	_ground.hover(at)
+
+
+func watched_share(at: Vector2) -> float:
+	return watch.share_at(at) if _bench.layers.shows(Layers.Kind.WATCHED) and at.is_finite() else -1.0
 
 
 func show_preview(path: PackedVector2Array) -> void:
@@ -83,9 +76,20 @@ func show_trail(trail: RunTrail) -> void:
 	trail.draw_on(_trail)
 
 
+func _apply_layers() -> void:
+	_ground.show_grid(_bench.layers.shows(Layers.Kind.GRID))
+	_ground.show_watch(_bench.layers.shows(Layers.Kind.WATCHED), watch.texture)
+	for shown: Shown in _guards.values():
+		shown.route.visible = _bench.layers.shows(Layers.Kind.ROUTES)
+		shown.fan.visible = _bench.layers.shows(Layers.Kind.SIGHT)
+		shown.fan.forget()
+
+
 func _pose_guards() -> void:
 	var tick := _bench.playhead.tick
 	var part := _bench.playhead.part
+	var since := (tick + part - _posed_at) * LevelClock.TICK
+	_posed_at = tick + part
 	for guard in _bench.level.guards:
 		var pose := poses[guard.id]
 		guard.round.sample(tick, pose)
@@ -95,7 +99,7 @@ func _pose_guards() -> void:
 			pose.facing = lerp_angle(pose.facing, _ahead.facing, part)
 			pose.look = lerpf(pose.look, _ahead.look, part)
 		var shown := _guards[guard.id]
-		shown.figure.stand(pose)
+		shown.figure.show_pose(pose, since)
 		shown.route.fade(0.95 if _bench.selection.guard == guard or not _bench.selection.guard else FAINT)
 
 
@@ -120,7 +124,7 @@ func _resurvey() -> void:
 func _draw_guard(guard: GuardPost) -> void:
 	var colour := GuardColours.of(_bench.level, guard)
 	var shown := Shown.new()
-	shown.figure = GuardFigure.new(colour)
+	shown.figure = Character.guard()
 	shown.fan = SightFan.new(_view.ground, _bench.physics, _bench.onlooker, colour)
 	shown.route = RouteRibbon.new()
 	for part: Node3D in [shown.figure, shown.fan, shown.route]:
@@ -129,7 +133,6 @@ func _draw_guard(guard: GuardPost) -> void:
 	poses[guard.id] = RoundPose.new()
 	guard.round.sample(_bench.playhead.tick, poses[guard.id])
 	shown.route.trace(_bench.level, guard, colour)
-	shown.route.visible = show_routes
 
 
 func _draw_all_guards() -> void:
@@ -140,6 +143,7 @@ func _draw_all_guards() -> void:
 	poses.clear()
 	for guard in _bench.level.guards:
 		_draw_guard(guard)
+	_apply_layers()
 
 
 func _on_changed(placed: Placement) -> void:

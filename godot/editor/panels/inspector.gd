@@ -102,10 +102,10 @@ func _show_guard(guard: GuardPost) -> void:
 func _show_stop(guard: GuardPost, index: int) -> void:
 	var stop := guard.stops[index]
 	_fields.heading("Stop %d of %d" % [index + 1, guard.stops.size()], GuardColours.of(_bench.level, guard))
-	_fields.text("Arrives", LevelClock.text(stop.arrives), func(written: String) -> void: _type_tick(written, Timetable.arrive.bind(true)))
-	_fields.text("Leaves", LevelClock.text(stop.leaves), func(written: String) -> void: _type_tick(written, Timetable.leave.bind(true)))
+	_fields.text("Arrives", LevelClock.text(stop.arrives), func(written: String) -> void: _type_tick(written, Timetable.arrive))
+	_fields.text("Leaves", LevelClock.text(stop.leaves), func(written: String) -> void: _type_tick(written, Timetable.leave))
 	_fields.number("Waits", stop.holds * LevelClock.TICK, 0.0, 600.0, 0.1, "s", func(wanted: float) -> void:
-		_bench.edit_guard("Change wait", func(twin: GuardPost) -> void: Timetable.leave(twin, index, stop.arrives + LevelClock.ticks(wanted), true)))
+		_bench.retime_stop("Change wait", Timetable.leave, stop.arrives + LevelClock.ticks(wanted)))
 	_fields.buttons([
 		Look.button("Arrive now", "K: arrive at the playhead", _bench.arrive_now),
 		Look.button("Leave now", "L: leave at the playhead", _bench.leave_now),
@@ -113,7 +113,7 @@ func _show_stop(guard: GuardPost, index: int) -> void:
 	var facing := "Faces the way they came" if is_nan(stop.faces) else "Faces %d°" % roundi(rad_to_deg(stop.faces))
 	_fields.note("%s. R and Shift R turn them." % facing)
 	_fields.buttons([
-		Look.button("Face the camera's way", "Look where you are looking", func() -> void: _face(_bench.camera.global_rotation.y + PI)),
+		Look.button("Face the camera's way", "Look where you are looking", func() -> void: _face(_bench.camera.heading)),
 		Look.button("Don't turn", "Keep facing the way they came", func() -> void: _face(NAN)),
 		Look.toggle("Looks around", "Sweeps the head while waiting", stop.sweeps, _sweep),
 	])
@@ -151,7 +151,7 @@ func _show_checkpoint(checkpoint: Checkpoint) -> void:
 		_fields.number(item.capitalize() + "s", carried, 0, Items.CARRY_LIMIT, 1, "", _carry.bind(checkpoint, item))
 	_fields.buttons([
 		Look.button("Play from here", "P", _bench.play_from_selected),
-		Look.button("Face the camera's way", "Look where you are looking", func() -> void: _bench.edit("Turn", {yaw = wrapf(_bench.camera.global_rotation.y + PI, -PI, PI)})),
+		Look.button("Face the camera's way", "Look where you are looking", func() -> void: _bench.edit("Turn", {yaw = _bench.camera.heading})),
 	])
 
 
@@ -188,18 +188,15 @@ func _type_tick(written: String, change: Callable) -> void:
 		_bench.say("Times look like 01:23+15")
 		_refresh()
 		return
-	var index := _bench.selection.stop
-	_bench.edit_guard("Retime", func(twin: GuardPost) -> void: change.call(twin, index, tick))
+	_bench.retime_stop("Retime", change, tick)
 
 
 func _face(yaw: float) -> void:
-	var index := _bench.selection.stop
-	_bench.edit_guard("Turn", func(twin: GuardPost) -> void: twin.stops[index].faces = wrapf(yaw, -PI, PI) if not is_nan(yaw) else NAN)
+	_bench.edit_stop("Turn", func(stop: Stop) -> void: stop.faces = yaw)
 
 
 func _sweep(on: bool) -> void:
-	var index := _bench.selection.stop
-	_bench.edit_guard("Change looking", func(twin: GuardPost) -> void: twin.stops[index].sweeps = on)
+	_bench.edit_stop("Change looking", func(stop: Stop) -> void: stop.sweeps = on)
 
 
 func _pace(speed: float) -> void:

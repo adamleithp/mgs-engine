@@ -10,8 +10,8 @@ func hint() -> String:
 	return "Click where play can start from at %s." % LevelClock.text(bench.playhead.tick)
 
 
-func press(at: Pointer, _picked: Mark) -> void:
+func press(at: Pointer, _picked: Handle) -> void:
 	if not at.on_ground:
 		return
 	bench.add("Add checkpoint", bench.checkpoint_here(at.spot))
-	bench.take_up(SelectTool.new(bench))
+	bench.take_up_tool(Toolbox.SELECT)

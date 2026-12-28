@@ -1,4 +1,4 @@
-class_name MarkLayer
+class_name HandleLayer
 extends Control
 
 const REACH := 7.0
@@ -11,15 +11,12 @@ const LEGIBLE_BODY := 16.0
 const CHEST := 1.0
 const OVER_HEAD := 2.1
 
-var show_names := true
-var show_grid := true
-var show_routes := true
 var play_spot := Vector3.INF
 
 var _bench: Workbench
 var _poses: Dictionary[String, RoundPose]
-var _marks: Array[Mark] = []
-var _hovered: Mark
+var _handles: Array[Handle] = []
+var _hovered: Handle
 var _pointer: Pointer
 var _font: Font
 var _written: Array[Rect2] = []
@@ -37,33 +34,34 @@ func _ready() -> void:
 	_font = get_theme_default_font()
 
 
-func mark_at(screen: Vector2) -> Mark:
-	var best: Mark = null
+func handle_at(screen: Vector2) -> Handle:
+	var best: Handle = null
 	var least := INF
-	for mark in _marks:
-		var away := mark.screen.distance_to(screen) - mark.radius
+	for handle in _handles:
+		var away := handle.screen.distance_to(screen) - handle.radius
 		if away < REACH and away < least:
 			least = away
-			best = mark
+			best = handle
 	return best
 
 
-func hover(mark: Mark) -> void:
-	_hovered = mark
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if mark else Control.CURSOR_ARROW
+func hover(handle: Handle) -> void:
+	_hovered = handle
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if handle else Control.CURSOR_ARROW
 
 
 func _draw() -> void:
-	_marks.clear()
+	_handles.clear()
+	var show_names := _bench.layers.shows(Layers.Kind.NAMES)
 	_written.clear()
 	for guard in _bench.level.guards:
-		_draw_guard(guard)
+		_draw_guard(guard, show_names)
 	for checkpoint in _bench.level.checkpoints:
-		_draw_checkpoint(checkpoint)
+		_draw_checkpoint(checkpoint, show_names)
 	if show_names:
 		_draw_places()
 		_draw_pickups()
-	if show_grid:
+	if _bench.layers.shows(Layers.Kind.GRID):
 		_draw_squares()
 	if play_spot.is_finite() and _in_front(play_spot):
 		var at := _project(play_spot + Vector3.UP * CHEST)
@@ -129,7 +127,7 @@ func _draw_places() -> void:
 		var colour := Look.STRAW if place.id == Place.GOAL else Look.DIM
 		draw_circle(at, 3.0, colour)
 		_write_if_clear(at + Vector2(0, -9), place.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
-		_marks.append(Mark.of(place, at, 4.0))
+		_handles.append(Handle.of(place, at, 4.0))
 
 
 func _draw_pickups() -> void:
@@ -141,10 +139,10 @@ func _draw_pickups() -> void:
 		draw_rect(Rect2(at - Vector2.ONE * 3.0, Vector2.ONE * 6.0), Look.STRAW)
 		if _is_chosen(pickup) or _is_hovered(pickup):
 			_write(at + Vector2(8, 4), pickup.item, Look.INK)
-		_marks.append(Mark.of(pickup, at, 4.0))
+		_handles.append(Handle.of(pickup, at, 4.0))
 
 
-func _draw_checkpoint(checkpoint: Checkpoint) -> void:
+func _draw_checkpoint(checkpoint: Checkpoint, named: bool) -> void:
 	var here := _bench.level.standing_at(checkpoint.at)
 	if not _in_front(here):
 		return
@@ -155,29 +153,29 @@ func _draw_checkpoint(checkpoint: Checkpoint) -> void:
 	draw_line(foot, top, colour, 2.0, true)
 	draw_colored_polygon(PackedVector2Array([top, top + Vector2(17, 6), top + Vector2(0, 12)]), colour)
 	_draw_facing(here, checkpoint.yaw, colour, 1.8)
-	_marks.append(Mark.of(checkpoint, foot + Vector2(4, -16), FLAG))
-	if show_names or chosen:
+	_handles.append(Handle.of(checkpoint, foot + Vector2(4, -16), FLAG))
+	if named or chosen:
 		_write_if_clear(top + Vector2(21, 9), checkpoint.name, colour)
 
 
-func _draw_guard(guard: GuardPost) -> void:
+func _draw_guard(guard: GuardPost, named: bool) -> void:
 	var colour := GuardColours.of(_bench.level, guard)
 	var chosen := _bench.selection.guard == guard
-	if show_routes:
+	if _bench.layers.shows(Layers.Kind.ROUTES):
 		for i in guard.stops.size():
 			_draw_stop(guard, i, colour, chosen)
 	var pose := _poses[guard.id]
 	if not pose.on_duty or not _in_front(pose.position):
 		return
 	var chest := _project(pose.position + Vector3.UP * CHEST)
-	var body := Mark.of(guard, chest, BODY_REACH - REACH)
+	var body := Handle.of(guard, chest, BODY_REACH - REACH)
 	body.is_body = true
-	_marks.append(body)
+	_handles.append(body)
 	if chest.distance_to(_project(pose.position)) < LEGIBLE_BODY:
 		_draw_far_guard(chest, pose, colour)
 	if _hovered and _hovered.is_body and _hovered.subject == guard:
 		draw_arc(chest, BODY_REACH, 0.0, TAU, 32, Look.INK, 1.5, true)
-	if show_names or chosen:
+	if named or chosen:
 		_write_if_clear(_project(pose.position + Vector3.UP * OVER_HEAD) + Vector2(0, -4), guard.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
 
 
@@ -211,9 +209,9 @@ func _draw_stop(guard: GuardPost, index: int, colour: Color, chosen: bool) -> vo
 	if hovered:
 		draw_arc(at, reach + 5.0, 0.0, TAU, 32, Look.INK, 1.5, true)
 		_write(at + Vector2(16, 4), "stop %d, %s" % [index + 1, LevelClock.text(stop.arrives)], Look.INK)
-	var mark := Mark.of(guard, at, reach)
-	mark.stop = index
-	_marks.append(mark)
+	var handle := Handle.of(guard, at, reach)
+	handle.stop = index
+	_handles.append(handle)
 
 
 func _write_number(at: Vector2, number: int) -> void:

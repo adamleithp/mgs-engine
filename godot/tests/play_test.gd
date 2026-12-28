@@ -3,13 +3,13 @@ extends TestCase
 
 func test_playing_never_changes_the_level() -> void:
 	var level := LevelStore.load_level("marrow_valley")
-	var before := _written(level)
+	var before := LevelStore.text(level)
 	var sim := Sim.new(level, level.spawn)
 	hold(sim, aim(PI), 0.5)
 	hold(sim, facing(PI, 0.0, FORWARD), 4.0)
 	hold(sim, pressing(Command.Press.INTERACT), 0.2)
 	sim.reset(level.spawn)
-	same(_written(level), before, "the level reads the same afterwards")
+	same(LevelStore.text(level), before, "the level reads the same afterwards")
 
 
 func test_the_ring_swells_towards_a_guard_who_is_after_you() -> void:
@@ -45,8 +45,3 @@ func test_movement_between_ticks_is_smooth_and_jumps_are_not() -> void:
 	near(trail.position.x, 20.0, 1e-4, "never glides across the map")
 
 
-func _written(level: Level) -> String:
-	var all: Array[Dictionary] = []
-	for placed in level.everything():
-		all.append(placed.write())
-	return JSON.stringify(all)

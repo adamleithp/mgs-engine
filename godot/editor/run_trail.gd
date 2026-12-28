@@ -8,13 +8,14 @@ var starts := 0
 var _positions := PackedVector3Array()
 
 
-func begin(tick: int) -> void:
-	starts = tick
-	_positions.clear()
-
-
-func add(at: Vector3) -> void:
-	_positions.append(at)
+func note(tick: int, at: Vector3) -> void:
+	if is_empty() or tick < ends() - 1:
+		starts = tick
+		_positions = [at]
+	var from := _positions[-1]
+	var gap := tick - ends() + 1
+	for step in gap:
+		_positions.append(from.lerp(at, float(step + 1) / gap))
 
 
 func ends() -> int:

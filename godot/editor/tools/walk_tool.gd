@@ -15,7 +15,7 @@ func hint() -> String:
 	return "Click where %s walks next. Hold Shift to make them jog. Esc when done." % bench.selection.guard.name
 
 
-func press(at: Pointer, picked: Mark) -> void:
+func press(at: Pointer, picked: Handle) -> void:
 	var guard := bench.selection.guard
 	if picked and picked.subject is GuardPost and picked.subject != guard:
 		bench.selection.pick(picked.subject)

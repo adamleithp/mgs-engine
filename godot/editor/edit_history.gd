@@ -127,6 +127,7 @@ func step(delta: float) -> void:
 
 
 func save() -> void:
+	finish()
 	if not unsaved:
 		return
 	failed = LevelStore.save_level(_level) != OK

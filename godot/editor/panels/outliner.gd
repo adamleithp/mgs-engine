@@ -17,7 +17,7 @@ func _init(bench: Workbench) -> void:
 		list.focus_mode = Control.FOCUS_NONE
 		list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		add_child(list)
-	for what in PlaceTool.choices():
+	for what in PlaceTool.makers:
 		_palette.add_item(what)
 	_list.item_selected.connect(_on_picked)
 	_palette.item_selected.connect(_on_chosen)
@@ -34,7 +34,7 @@ func _process(_delta: float) -> void:
 	_palette.visible = tool != null
 	_list.visible = tool == null
 	if tool:
-		_palette.select(PlaceTool.choices().keys().find(tool.what))
+		_palette.select(PlaceTool.makers.keys().find(tool.what))
 	else:
 		_fill()
 

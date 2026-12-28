@@ -1,12 +1,8 @@
 class_name TopBar
 extends PanelContainer
 
-signal layers_changed
-
-var layers: Dictionary[String, bool] = {routes = true, sight = true, watch = false, grid = true, names = true, grass = true, trees = true}
-
 var _bench: Workbench
-var _tools: Dictionary[String, Button] = {}
+var _tools: Array[Button] = []
 var _hidden := Look.label("", Look.DIM, 13)
 
 
@@ -14,15 +10,11 @@ func _init(bench: Workbench) -> void:
 	_bench = bench
 	var row := HBoxContainer.new()
 	add_child(row)
-	_add_tool(row, "Select", "1", SelectTool)
-	_add_tool(row, "Guard", "2: a new guard appears", GuardTool)
-	_add_tool(row, "Walk", "3: add stops to the selected guard", WalkTool)
-	_add_tool(row, "Checkpoint", "4: somewhere to start playing from", CheckpointTool)
-	_add_tool(row, "Area", "5: name a place", AreaTool)
-	_add_tool(row, "Place", "6: props, plants and things to throw", PlaceTool)
+	for index in Toolbox.NAMES.size():
+		_add_tool(row, index)
 	_gap(row)
-	for layer: Array in [["Routes", "routes"], ["Sight", "sight"], ["Watched", "watch"], ["Grid", "grid"], ["Names", "names"], ["Grass", "grass"], ["Trees", "trees"]]:
-		_add_layer(row, layer[0] as String, layer[1] as String)
+	for layer in Layers.NAMES.size():
+		_add_layer(row, layer as Layers.Kind)
 	_gap(row)
 	_add_onlooker(row)
 	var space := Control.new()
@@ -37,25 +29,15 @@ func _init(bench: Workbench) -> void:
 	bench.tool_changed.connect(_on_tool_changed)
 
 
-func flip(layer: String) -> void:
-	layers[layer] = not layers[layer]
-	layers_changed.emit()
-
-
-func _add_tool(row: HBoxContainer, name_shown: String, tip: String, tool: GDScript) -> void:
-	var button := Look.toggle(name_shown, tip, name_shown == "Select", func(on: bool) -> void:
-		if on:
-			_bench.take_up(tool.new(_bench) as EditTool)
-		else:
-			_bench.take_up(SelectTool.new(_bench)))
-	_tools[name_shown] = button
+func _add_tool(row: HBoxContainer, index: int) -> void:
+	var button := Look.toggle(Toolbox.NAMES[index], Toolbox.TIPS[index], index == Toolbox.SELECT, func(on: bool) -> void:
+		_bench.take_up_tool(index if on else Toolbox.SELECT))
+	_tools.append(button)
 	row.add_child(button)
 
 
-func _add_layer(row: HBoxContainer, shown: String, layer: String) -> void:
-	row.add_child(Look.toggle(shown, "Show or hide", layers[layer], func(on: bool) -> void:
-		layers[layer] = on
-		layers_changed.emit()))
+func _add_layer(row: HBoxContainer, layer: Layers.Kind) -> void:
+	row.add_child(Look.toggle(Layers.NAMES[layer], "Show or hide", _bench.layers.shows(layer), _bench.layers.switch.bind(layer)))
 
 
 func _add_onlooker(row: HBoxContainer) -> void:
@@ -92,5 +74,5 @@ func _gap(row: HBoxContainer) -> void:
 
 
 func _on_tool_changed() -> void:
-	for name_shown in _tools:
-		_tools[name_shown].set_pressed_no_signal(name_shown == _bench.tool.name())
+	for index in _tools.size():
+		_tools[index].set_pressed_no_signal(Toolbox.NAMES[index] == _bench.tool.name())

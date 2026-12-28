@@ -20,7 +20,8 @@ func _init(level: Level) -> void:
 	_light()
 	add_child(TerrainView.new(ground))
 	for prop in level.props:
-		_draw_prop(prop)
+		if not Planting.grows(prop):
+			_draw_prop(prop)
 	_planting = Planting.new(level)
 	add_child(_planting)
 	_sow()
@@ -56,13 +57,12 @@ func _process(_delta: float) -> void:
 
 func _on_changed(placed: Placement) -> void:
 	var prop := placed as Prop
-	if prop:
+	if Planting.grows(placed):
+		_planting.put(placed)
+	elif prop:
 		_disturb(prop)
-	if prop and not Planting.grows(prop):
 		_draw_prop(prop)
 		_disturb(prop)
-	else:
-		_planting.put(placed)
 
 
 func _on_removed(placed: Placement) -> void:
@@ -82,8 +82,6 @@ func _disturb(prop: Prop) -> void:
 
 
 func _draw_prop(prop: Prop) -> void:
-	if Planting.grows(prop):
-		return
 	if not _props.has(prop.id):
 		var view := MeshInstance3D.new()
 		_props[prop.id] = view

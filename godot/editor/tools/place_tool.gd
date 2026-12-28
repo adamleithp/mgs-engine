@@ -1,21 +1,10 @@
 class_name PlaceTool
 extends EditTool
 
-const TO_THROW := " to throw"
+static var makers: Dictionary[String, Callable] = _every_maker()
 
 var what: String
 var yaw := 0.0
-
-
-static func choices() -> Dictionary[String, Placement.Kind]:
-	var all: Dictionary[String, Placement.Kind] = {}
-	for look in PropKind.names():
-		all[look] = Placement.Kind.PROP
-	for species: String in Plant.REACH:
-		all[species] = Placement.Kind.PLANT
-	for item in Pickup.ITEMS:
-		all[item + TO_THROW] = Placement.Kind.PICKUP
-	return all
 
 
 func _init(workbench: Workbench, chosen := "crate") -> void:
@@ -31,28 +20,29 @@ func hint() -> String:
 	return "Click to place a %s. R turns it." % what
 
 
-func press(at: Pointer, _picked: Mark) -> void:
+func press(at: Pointer, _picked: Handle) -> void:
 	if not at.on_ground:
 		return
 	bench.add("Place %s" % what, make(at.spot))
 
 
 func make(at: Vector2) -> Placement:
-	var placed: Placement
-	match choices()[what]:
-		Placement.Kind.PLANT:
-			placed = Plant.new_of(what, at)
-		Placement.Kind.PICKUP:
-			placed = Pickup.new_of(what.trim_suffix(TO_THROW), at)
-		_:
-			placed = _prop(at)
+	var placed: Placement = makers[what].call(at)
 	placed.id = bench.level.unused_id(placed)
+	var prop := placed as Prop
+	if prop:
+		prop.yaw = yaw
+		if prop.made_as.form == PropKind.Form.ROCK:
+			prop.seed_value = absi(hash(at)) & 0xffff
 	return placed
 
 
-func _prop(at: Vector2) -> Prop:
-	var prop := Prop.new_of(what, at)
-	prop.yaw = yaw
-	if prop.made_as.form == PropKind.Form.ROCK:
-		prop.seed_value = absi(hash(at)) & 0xffff
-	return prop
+static func _every_maker() -> Dictionary[String, Callable]:
+	var all: Dictionary[String, Callable] = {}
+	for look in PropKind.names():
+		all[look] = func(at: Vector2) -> Placement: return Prop.new_of(look, at)
+	for species: String in Plant.REACH:
+		all[species] = func(at: Vector2) -> Placement: return Plant.new_of(species, at)
+	for item in Pickup.ITEMS:
+		all["%s to throw" % item] = func(at: Vector2) -> Placement: return Pickup.new_of(item, at)
+	return all

@@ -18,7 +18,7 @@ func hint() -> String:
 	return "Click anything to select it, drag to move it. Drag a guard to say where they are at this moment."
 
 
-func press(at: Pointer, picked: Mark) -> void:
+func press(at: Pointer, picked: Handle) -> void:
 	if not picked:
 		bench.selection.clear()
 		return
