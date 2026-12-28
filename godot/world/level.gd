@@ -106,6 +106,15 @@ func props_around(x: float, z: float) -> Array[Placement]:
 	return _props_near.around(x, z)
 
 
+func plant_at(at: Vector2) -> Plant:
+	var best: Plant = null
+	for plant: Plant in _plants_near.around(at.x, at.y):
+		var away := plant.at.distance_to(at)
+		if away < plant.reach and (not best or away < best.at.distance_to(at)):
+			best = plant
+	return best
+
+
 func find(wanted: String) -> Placement:
 	return _by_id.get(wanted)
 

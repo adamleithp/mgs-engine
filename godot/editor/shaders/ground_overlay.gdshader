@@ -22,7 +22,7 @@ float lines(vec2 p, float size, float width) {
 	vec2 at = p / size;
 	vec2 blur = fwidth(at);
 	vec2 near = abs(fract(at - 0.5) - 0.5) / blur;
-	return (1.0 - smoothstep(width - 0.5, width + 0.5, min(near.x, near.y))) * smoothstep(0.35, 0.05, max(blur.x, blur.y));
+	return (1.0 - smoothstep(width - 0.5, width + 0.5, min(near.x, near.y))) * smoothstep(0.09, 0.03, max(blur.x, blur.y));
 }
 
 vec3 heat(float share) {
@@ -34,7 +34,7 @@ vec3 heat(float share) {
 
 void fragment() {
 	vec2 p = spot + half_size;
-	float strength = grid * max(lines(p, square, 0.9) * 0.5, lines(p, 1.0, 0.6) * 0.13);
+	float strength = grid * max(lines(p, square, 0.5) * 0.34, lines(p, 1.0, 0.5) * 0.12);
 	vec3 colour = INK;
 	float share = texture(watched, p / (2.0 * half_size)).r;
 	float shown = watch * smoothstep(0.0, 0.03, share) * 0.62;

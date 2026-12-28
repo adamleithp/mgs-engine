@@ -79,5 +79,20 @@ func covers(px: float, pz: float, margin: float) -> bool:
 	)
 
 
+func resized(axis: int, wanted: float) -> Vector3:
+	var fresh := size
+	fresh[axis] = wanted
+	match made_as.form:
+		PropKind.Form.UPRIGHT, PropKind.Form.ROCK:
+			if axis != 1:
+				fresh.x = wanted
+				fresh.z = wanted
+		PropKind.Form.LYING, PropKind.Form.PIPE:
+			if axis != 0:
+				fresh.y = wanted
+				fresh.z = wanted
+	return fresh
+
+
 func placed(level: Level) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw), Vector3(x, level.height(x, z) + rise, z))
