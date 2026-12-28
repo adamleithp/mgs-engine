@@ -1,0 +1,145 @@
+class_name LevelView
+extends Node3D
+
+const SKY := preload("res://view/shaders/sky.gdshader")
+const HAZE := Color("c9b99a")
+
+var ground: GroundTextures
+var environment: Environment
+
+var _level: Level
+var _props: Dictionary[String, MeshInstance3D] = {}
+var _planting: Planting
+var _grass: Array[GrassField] = []
+var _repaint := Rect2()
+
+
+func _init(level: Level) -> void:
+	_level = level
+	ground = GroundTextures.new(level)
+	_light()
+	add_child(TerrainView.new(ground))
+	for prop in level.props:
+		_draw_prop(prop)
+	_planting = Planting.new(level)
+	add_child(_planting)
+	_sow()
+	level.added.connect(_on_changed)
+	level.changed.connect(_on_changed)
+	level.removed.connect(_on_removed)
+
+
+func look_from(eye: Vector3) -> void:
+	for field in _grass:
+		field.look_from(eye)
+
+
+func part(body: int, feet: Vector3, radius: float) -> void:
+	RenderingServer.global_shader_parameter_set("parting_%d" % body, Vector4(feet.x, feet.y, feet.z, radius))
+
+
+func show_grass(shown: bool) -> void:
+	for field in _grass:
+		field.visible = shown
+
+
+func show_leaves(shown: bool) -> void:
+	_planting.visible = shown
+
+
+func _process(_delta: float) -> void:
+	_planting.refresh()
+	if _repaint.has_area():
+		ground.repaint(_repaint)
+		_repaint = Rect2()
+
+
+func _on_changed(placed: Placement) -> void:
+	var prop := placed as Prop
+	if prop:
+		_disturb(prop)
+	if prop and not Planting.grows(prop):
+		_draw_prop(prop)
+		_disturb(prop)
+	else:
+		_planting.put(placed)
+
+
+func _on_removed(placed: Placement) -> void:
+	_planting.take(placed)
+	if _props.has(placed.id):
+		_disturb(placed as Prop)
+		_props[placed.id].queue_free()
+		_props.erase(placed.id)
+
+
+func _disturb(prop: Prop) -> void:
+	if not _props.has(prop.id):
+		return
+	var shown := _props[prop.id].position
+	var area := Rect2(shown.x, shown.z, 0.0, 0.0).grow(prop.reach() + 1.0)
+	_repaint = _repaint.merge(area) if _repaint.has_area() else area
+
+
+func _draw_prop(prop: Prop) -> void:
+	if Planting.grows(prop):
+		return
+	if not _props.has(prop.id):
+		var view := MeshInstance3D.new()
+		_props[prop.id] = view
+		add_child(view)
+	_props[prop.id].mesh = PropMeshes.of(prop)
+	_props[prop.id].transform = prop.placed(_level)
+
+
+func _sow() -> void:
+	_grass = [
+		_field(ClumpShape.tall_grass(), 4, 0.36, 62.0, 0.07, GroundTextures.Crop.TALL),
+		_field(ClumpShape.reeds(), 4, 0.42, 60.0, 0.05, GroundTextures.Crop.REEDS),
+		_field(ClumpShape.turf(), 5, 0.44, 30.0, 0.12, GroundTextures.Crop.TURF),
+	]
+	for field in _grass:
+		add_child(field)
+
+
+func _field(shape: ClumpShape, far_blades: int, spacing: float, reach: float, stiffness: float, crop: GroundTextures.Crop) -> GrassField:
+	var growth := GrassField.Growth.new()
+	growth.shape = shape
+	growth.far_blades = far_blades
+	growth.spacing = spacing
+	growth.reach = reach
+	growth.stiffness = stiffness
+	growth.seed_value = 21.0 + crop
+	growth.crop = crop
+	return GrassField.new(ground, growth)
+
+
+func _light() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color("ffd7a0")
+	sun.light_energy = 1.9
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 110.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_normal_bias = 1.2
+	sun.basis = Basis.looking_at(-_level.sun)
+	add_child(sun)
+	var dome := ShaderMaterial.new()
+	dome.shader = SKY
+	dome.set_shader_parameter("haze", HAZE)
+	var sky := Sky.new()
+	sky.sky_material = dome
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.9
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.fog_enabled = true
+	environment.fog_light_color = HAZE
+	environment.fog_density = 0.0045
+	environment.fog_sky_affect = 0.0
+	var holder := WorldEnvironment.new()
+	holder.environment = environment
+	add_child(holder)
