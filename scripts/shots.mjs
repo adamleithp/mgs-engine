@@ -62,6 +62,17 @@ function stage(s) {
     for (let i = 0; i < Math.round(seconds * 60) && !done(); i++) game.frame(1 / 60);
   };
   for (const [seconds, over] of s.run) act(over, seconds);
+  if (s.others) {
+    sim.guards.forEach((g, i) => {
+      const [bearing, distance, state] = s.others[i] ?? [Math.PI, 70, 'patrol'];
+      g.pos.x = sim.player.pos.x + Math.sin(s.yaw + bearing) * distance;
+      g.pos.z = sim.player.pos.z + Math.cos(s.yaw + bearing) * distance;
+      if (state === 'curious') g.hear({ pos: g.pos, radius: 1, source: 'object' });
+      if (state === 'search') g.call(sim.player.pos);
+      if (state === 'alert') g.become({ state, unseen: 0 });
+    });
+    act({}, 0.6);
+  }
   if (s.untilCloseCall) {
     act({}, 20, () => sim.closeCall !== null);
     act({}, 0.5);

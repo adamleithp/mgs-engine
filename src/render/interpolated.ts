@@ -3,9 +3,9 @@ import { lerp, type Vec3 } from '../engine/math';
 const TELEPORT = 1;
 
 export class Interpolated {
+  readonly shown: Vec3;
   private readonly before: Vec3;
   private readonly now: Vec3;
-  private readonly shown: Vec3;
 
   constructor(now: Vec3) {
     this.now = now;

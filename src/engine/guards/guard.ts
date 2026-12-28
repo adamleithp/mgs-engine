@@ -10,7 +10,7 @@ import { GUARD_TUNING } from './tuning';
 import { Walker, type Pace } from './walker';
 
 const GUARD_STATES = ['patrol', 'curious', 'doubletake', 'search', 'alert'] as const;
-type GuardState = (typeof GUARD_STATES)[number];
+export type GuardState = (typeof GUARD_STATES)[number];
 
 export type GuardEvent = { type: 'curious' | 'doubletake' | 'slipped' | 'alert' | 'lost' | 'calm'; guard: number };
 

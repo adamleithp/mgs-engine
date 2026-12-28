@@ -15,6 +15,7 @@ import { ItemsView } from './itemsView';
 import { Puffs } from './puffs';
 import { SENSED } from './senseView';
 import type { Stage } from './stage';
+import { ThreatRing } from './threatRing';
 
 const FOOT_REACH = 1.4;
 const INSIDE_BODY = 0.5;
@@ -39,6 +40,7 @@ export class WorldView {
   private readonly sheep = new SheepSuit();
   private readonly items = new ItemsView();
   private readonly arc = new ArcView();
+  private readonly ring: ThreatRing;
   private readonly inHand = tabulate(ITEM_KINDS, itemMesh);
   private readonly playerAt: Interpolated;
   private readonly guardsAt: readonly Interpolated[];
@@ -56,7 +58,8 @@ export class WorldView {
     this.guards = sim.guards.map(() => new Character('guard'));
     this.playerAt = new Interpolated(sim.player.pos);
     this.guardsAt = sim.guards.map((g) => new Interpolated(g.pos));
-    stage.scene.add(this.scout.root, ...this.guards.map((g) => g.root), this.items.group, this.arc.group, this.puffs.points);
+    this.ring = new ThreatRing(sim.guards.length);
+    stage.scene.add(this.scout.root, ...this.guards.map((g) => g.root), this.items.group, this.arc.group, this.ring.mesh, this.puffs.points);
   }
 
   wear(uniform: UniformId) {
@@ -76,6 +79,7 @@ export class WorldView {
     rig.aiming = sim.throwing.busy;
     rig.update(subjectOf(sim.player, at), sim.physics, times.real);
     this.updateGuards(times);
+    this.ring.update(sim.player.sneaking, at, sim.guards, this.guardsAt, times.world);
     const eye = rig.camera.position;
     this.scout.root.visible = Math.hypot(eye.x - at.x, eye.y - at.y - sim.player.height * 0.75, eye.z - at.z) > INSIDE_BODY;
     stage.update(at, eye, this.time);
