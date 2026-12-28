@@ -9,3 +9,14 @@ const NOISE: Array[float] = [11.0, 17.0, 22.0, 13.0]
 const BOUNCE: Array[float] = [0.38, 0.2, 0.1, 0.55]
 const BREAKS: Array[bool] = [false, false, true, false]
 const CARRY_LIMIT := 5
+
+
+static func kind_of(name: String) -> Kind:
+	return Kind[name.to_upper()]
+
+
+static func counts(carrying: Dictionary) -> PackedInt32Array:
+	var result := PackedInt32Array([0, 0, 0, 0])
+	for name: String in carrying:
+		result[kind_of(name)] = carrying[name]
+	return result

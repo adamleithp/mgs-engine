@@ -123,6 +123,9 @@ func move(body: RID, centre: Vector3, delta: Vector3, snap: bool) -> void:
 	else:
 		moved = at
 	moved -= centre
+	var resting := grounded and delta.x == 0.0 and delta.z == 0.0
+	if resting:
+		moved = Vector3(0.0, moved.y, 0.0)
 
 
 func _settle(body: RID, at: Vector3, snap: bool) -> void:
