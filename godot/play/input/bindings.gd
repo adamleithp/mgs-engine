@@ -46,7 +46,7 @@ const KEYS: Dictionary[StringName, Array] = {
 	SENSE: [KEY_Q],
 	SHOULDER: [KEY_V],
 	PAUSE: [KEY_P],
-	ESCAPE: [KEY_ESCAPE],
+	ESCAPE: [KEY_ESCAPE, KEY_F1],
 }
 const MOUSE: Dictionary[StringName, MouseButton] = {
 	AIM: MOUSE_BUTTON_LEFT,
