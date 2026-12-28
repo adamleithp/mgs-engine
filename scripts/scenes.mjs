@@ -65,5 +65,10 @@ export const SCENES = {
   bleat: { x: 13, z: 25, yaw: 3.3, cam: 2.0, run: [[1.2, { disguise: true }], [0.25, { aim: true }]] },
   sheepon: { x: 13, z: 25, yaw: 3.3, cam: 2.0, run: [[0.18, { disguise: true }]] },
   closecall: { x: 1, z: -24, yaw: 3.0, run: [[0.1, {}]], guardAhead: 9, facingYou: true, untilCloseCall: true },
+  ringcrouch: { x: 6, z: 21, yaw: 3.1, run: [[1.2, { crouch: true }]], others: [[0.5, 9, 'patrol'], [-1.9, 14, 'patrol']] },
+  ringcrawl: { x: 6, z: 21, yaw: 3.1, run: [[1.6, { prone: true }]], others: [[0.4, 9, 'patrol'], [-1.2, 8, 'curious'], [2.6, 12, 'patrol']] },
+  ringspotted: { x: 6, z: 21, yaw: 3.1, run: [[1.6, { crouch: true }]], others: [[0.6, 13, 'alert'], [-0.9, 11, 'search']] },
+  ringsense: { x: 6, z: 21, yaw: 3.1, run: [[1.6, { crouch: true }]], others: [[0.6, 13, 'alert'], [-0.9, 11, 'search']], sense: true },
+  ringcover: { x: -8, z: -18.4, yaw: 3.14, run: [[1.6, { moveY: 1 }]], others: [[0.3, 8, 'curious'], [-1.4, 10, 'patrol']] },
   stream: { x: 14, z: 3, yaw: -1.6, run: [[1.2, { prone: true }]], wear: 'siltwash' },
 };

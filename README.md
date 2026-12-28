@@ -72,6 +72,14 @@ The sheep replaces that sum with its own, `computeSheep`: good on grass, poor on
 
 Shade is one ray towards the sun plus the tree crowns, so the shadows you see are the shade you get. The invisible fence at the edge of the map stops bodies and thrown things but casts no shade.
 
+## The threat ring
+
+While you sneak (crouched, prone or in cover) a faint ring lies around you and swells towards each guard close by. `ThreatRing` reads the same guards the rules use, and `MOODS` turns a guard's state into a colour, a reach and an urgency: pale on patrol, yellow waves when wary, red when they have you. A swell grows as the guard nears and beats with their footsteps, so someone walking stands out from someone standing still.
+
+The ring says who is around. The arcs in the overlay say how sure each guard is, so they stay up when you stand.
+
+The ring is one mesh whose shape is worked out on the graphics card from two short lists, so nothing is rebuilt or uploaded per point. It ignores depth, because the guard you need to know about is usually behind the wall you are pressed to. It is also on the sense view's layer with its own material, which keeps yellow and red readable over black and white.
+
 ## Building the valley
 
 `src/game/valley` places things through `LevelBuilder`. A solid's `look` names an entry in `PROPS` in `src/render/props/props.ts`; an unknown look stops the game at start-up instead of drawing nothing. Hollow logs and drains are `pipe` solids, and `tests/valley.test.ts` crawls through every one both ways.
