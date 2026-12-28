@@ -12,13 +12,21 @@ const NOTES: Array[String] = [
 	"Hard-edged greys for built ground.",
 	"Near-black blue. Only works out of the sun.",
 ]
-const MATCH: Array[PackedFloat32Array] = [
-	[14, 14, 10, 4, 4, 0, 0],
-	[40, 14, -4, 10, -6, -14, -14],
-	[12, 40, 16, -4, -6, -16, 2],
-	[-2, 16, 40, 6, 4, -10, 12],
-	[-6, -6, 2, 34, 40, 14, 0],
-	[-18, -18, -10, 14, 16, 40, 24],
-	[-12, 0, 2, -14, -8, -8, 8],
+const MATCH: Array[Array] = [
+	[14.0, 14.0, 10.0, 4.0, 4.0, 0.0, 0.0],
+	[40.0, 14.0, -4.0, 10.0, -6.0, -14.0, -14.0],
+	[12.0, 40.0, 16.0, -4.0, -6.0, -16.0, 2.0],
+	[-2.0, 16.0, 40.0, 6.0, 4.0, -10.0, 12.0],
+	[-6.0, -6.0, 2.0, 34.0, 40.0, 14.0, 0.0],
+	[-18.0, -18.0, -10.0, 14.0, 16.0, 40.0, 24.0],
+	[-12.0, 0.0, 2.0, -14.0, -8.0, -8.0, 8.0],
 ]
 const SHADE: Array[float] = [0.0, 0.0, 2.0, 2.0, 0.0, 0.0, 26.0]
+
+
+static func id_of(name: String) -> Id:
+	return Id[name.to_upper()]
+
+
+static func suits(uniform: Id, surface: Surface.Kind) -> float:
+	return MATCH[uniform][surface]
