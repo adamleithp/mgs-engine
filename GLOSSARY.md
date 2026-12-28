@@ -14,6 +14,10 @@ _Avoid_: Hero, agent, character
 How upright the **Player** is: standing, crouched or prone.
 _Avoid_: Posture, pose
 
+**Sneaking**:
+Being crouched, prone or in cover.
+_Avoid_: Stealth mode, hiding
+
 **Activity**:
 The one thing the **Player**'s body is busy with: moving, cover, diving, rolling or getting over something.
 _Avoid_: State, action
@@ -61,6 +65,10 @@ _Avoid_: Reflex mode, bullet time
 **Noise**:
 A sound with a place and a distance it carries.
 _Avoid_: Loudness, sound
+
+**Threat ring**:
+The faint ring around the **Player** while sneaking, swelling towards each **Guard** nearby.
+_Avoid_: Radar, sonar, awareness ring
 
 **Known**:
 Said of a **Guard** the **Player** has had in clear view since the run began. The sense view shows known guards.

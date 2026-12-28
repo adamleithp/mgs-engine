@@ -35,6 +35,10 @@ export class Player extends Body {
     return this.activity instanceof Roll ? this.activity : null;
   }
 
+  get sneaking() {
+    return this.stance !== 'stand' || this.mode === 'cover';
+  }
+
   get handsFree() {
     return this.mode === 'ground' || this.mode === 'cover';
   }
