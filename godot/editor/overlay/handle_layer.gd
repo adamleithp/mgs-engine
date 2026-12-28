@@ -78,6 +78,10 @@ func _in_front(world: Vector3) -> bool:
 	return not _bench.camera.is_position_behind(world)
 
 
+func _on_screen(at: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).grow(FLAG * 2.0).has_point(at)
+
+
 func _write(at: Vector2, text: String, colour: Color, size_of := Look.SMALL, centred := false) -> void:
 	var from := at
 	if centred:
@@ -147,6 +151,8 @@ func _draw_checkpoint(checkpoint: Checkpoint, named: bool) -> void:
 	if not _in_front(here):
 		return
 	var foot := _project(here)
+	if not _on_screen(foot):
+		return
 	var chosen := _is_chosen(checkpoint)
 	var colour := Look.INK if chosen or _is_hovered(checkpoint) else Look.STRAW
 	var top := foot + Vector2(0, -26)

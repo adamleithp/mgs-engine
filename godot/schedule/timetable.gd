@@ -7,12 +7,6 @@ const SHORTEST_LEG := 1
 const NEW_HOLD := LevelClock.TICKS_PER_SECOND * 2
 
 
-static func copy(post: GuardPost) -> GuardPost:
-	var twin := GuardPost.new()
-	twin.read(post.write())
-	return twin
-
-
 static func begin(id: String, name: String, at: Vector2, tick: int) -> GuardPost:
 	var post := GuardPost.new()
 	post.id = id
@@ -22,41 +16,39 @@ static func begin(id: String, name: String, at: Vector2, tick: int) -> GuardPost
 	return post
 
 
-static func ticks_between(nav: NavMap, from: Stop, to: Stop, speed: float) -> int:
-	var leg := Leg.new(nav, from, to, from.leaves + 1000, to.holds > 0)
-	return Leg.ticks_for(leg.length, speed, leg.ramps())
+static func shift(post: GuardPost, by: Vector2) -> void:
+	for stop in post.stops:
+		stop.at += by
 
 
-static func append_stop(nav: NavMap, post: GuardPost, at: Vector2, speed: float) -> int:
-	var last := post.stops[-1]
-	var stop := _stop(at, last.leaves + 1, NEW_HOLD)
-	stop.arrives = last.leaves + ticks_between(nav, last, stop, speed)
-	post.stops.append(stop)
+static func next_leg(nav: NavMap, post: GuardPost, at: Vector2, speed: float) -> Leg:
+	return Leg.paced(nav, post.stops[-1], _stop(at, 0, NEW_HOLD), speed)
+
+
+static func append_stop(nav: NavMap, post: GuardPost, at: Vector2, speed: float) -> void:
+	post.stops.append(_stop(at, next_leg(nav, post, at, speed).ends, NEW_HOLD))
 	_close_round(nav, post, speed)
-	return post.stops.size() - 1
 
 
-static func pass_through(nav: NavMap, post: GuardPost, at: Vector2, tick: int) -> int:
-	var first := post.stops[0]
-	if tick < first.arrives:
-		post.stops.insert(0, _stop(at, tick, 0))
-		return 0
+static func stop_covering(post: GuardPost, tick: int) -> int:
 	for i in post.stops.size():
-		var stop := post.stops[i]
-		if tick >= stop.arrives and tick <= stop.leaves:
-			stop.at = at
+		if tick >= post.stops[i].arrives and tick <= post.stops[i].leaves:
 			return i
-		if tick < stop.arrives:
-			post.stops.insert(i, _stop(at, tick, 0))
-			return i
+	return -1
+
+
+static func pass_through(nav: NavMap, post: GuardPost, at: Vector2, tick: int) -> void:
+	var there := stop_covering(post, tick)
+	if there >= 0:
+		post.stops[there].at = at
+		return
+	var later := post.stops.find_custom(func(stop: Stop) -> bool: return stop.arrives > tick)
+	if later >= 0:
+		post.stops.insert(later, _stop(at, tick, 0))
+		return
 	post.stops.append(_stop(at, tick, 0))
-	if post.ending == GuardPost.Ending.REPEAT and post.back_at <= tick:
+	if post.back_at <= tick:
 		_close_round(nav, post, STROLL)
-	return post.stops.size() - 1
-
-
-static func remove_stop(post: GuardPost, index: int) -> void:
-	post.stops.remove_at(index)
 
 
 static func arrive(post: GuardPost, index: int, tick: int, ripple: bool) -> void:
@@ -99,7 +91,7 @@ static func pace_leg(nav: NavMap, post: GuardPost, leg: int, speed: float) -> vo
 	var from := post.stops[leg]
 	if leg + 1 < post.stops.size():
 		var to := post.stops[leg + 1]
-		arrive(post, leg + 1, from.leaves + ticks_between(nav, from, to, speed), true)
+		arrive(post, leg + 1, Leg.paced(nav, from, to, speed).ends, true)
 	elif post.ending == GuardPost.Ending.REPEAT:
 		_close_round(nav, post, speed)
 
@@ -131,7 +123,7 @@ static func key_ticks(post: GuardPost) -> PackedInt32Array:
 
 static func _close_round(nav: NavMap, post: GuardPost, speed: float) -> void:
 	if post.ending == GuardPost.Ending.REPEAT:
-		post.back_at = post.stops[-1].leaves + ticks_between(nav, post.stops[-1], post.stops[0], speed)
+		post.back_at = Leg.paced(nav, post.stops[-1], post.stops[0], speed).ends
 
 
 static func _shift_after(post: GuardPost, index: int, shift: int) -> void:

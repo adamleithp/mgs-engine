@@ -15,7 +15,7 @@ From a terminal in the repository, `godot --path godot` opens the editor and `go
 | `view` | Ground, props, plants, grass and sky | Draws a level and follows its changes. Shared by play and the editor. |
 | `play` | Input, camera, characters, display, sound | Reads the simulation, never changes it |
 | `workshop` | Scripts that build the character, item and sound files the game loads | Run by hand, never by the game |
-| `editor` | The world editor and its time scrubber | Changes a level only through `EditHistory`, so everything can be undone |
+| `editor` | The world editor and its time scrubber | Changes a level only through an edit opened by `EditHistory`, so everything can be undone and a drag can be given up |
 
 Distances are metres, up is +Y, and a yaw of 0 faces +Z.
 The code carries no comments. Names say what it does and these documents say why.
@@ -65,7 +65,7 @@ A gamepad works as well: left stick to move, right stick to look, triggers to lo
     godot --headless --path godot -s tests/run.gd
     godot --headless --path godot -s tests/run.gd -- movement cover
 
-The first line runs every test, the second only the ones named.
+The first line runs every test, the second only the ones named. A script error fails the test it happens in. `soak` plays the valley with random commands and `crossing` walks it from start to goal.
 
 ## Rebuilding models and sounds
 
@@ -77,6 +77,7 @@ The characters are sculpted from the shapes in `workshop/outfits.gd`. The fabric
 ## Why it is built this way
 
 - The simulation runs at a fixed 60 steps a second and the picture is blended between steps, so it stays smooth on a 120 Hz screen and the same input always gives the same result.
+- What is worn and held is chosen between steps, not by a command. [The decision](../docs/adr/0004-choosing-what-to-wear-is-not-a-command.md) says why.
 - Slow motion feeds the simulation less time. It never changes the length of a step.
 - The simulation asks the physics engine questions and moves bodies itself. Nothing is left to a physics step.
 - A character's 17 bones are all placed directly, without parents, because the pose is solved in the space of the body.

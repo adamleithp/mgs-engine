@@ -22,10 +22,10 @@ const DOUBLE_TAKE := 1.3
 const SLIP_AFTER := 0.35
 const SLIP_NOTICE := 0.7
 
-const PATROL_SPEED := 1.25
+const PATROL_SPEED := Timetable.STROLL
 const CURIOUS_SPEED := 1.6
-const SEARCH_SPEED := 2.1
-const ALERT_SPEED := 4.5
+const SEARCH_SPEED := Timetable.BRISK
+const ALERT_SPEED := Timetable.RUN
 const REJOIN_HURRY := 1.4
 const HEAD_TURN := 1.8
 

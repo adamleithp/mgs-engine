@@ -75,15 +75,10 @@ func facing(yaw: float, pitch := 0.0, move := Vector2.ZERO) -> Command:
 
 
 func hold(sim: Sim, how: Command, seconds: float, each := Callable()) -> void:
+	var command := Command.new()
+	command.copy(how)
 	for i in maxi(1, roundi(seconds * LevelClock.TICKS_PER_SECOND)):
-		var command := Command.new()
-		command.move = how.move
-		command.yaw = how.yaw
-		command.pitch = how.pitch
-		command.aim = how.aim
-		command.sprint = how.sprint
-		command.slow = how.slow
-		command.pressed = how.pressed if i == 0 else 0
 		sim.step(command)
+		command.pressed = 0
 		if each.is_valid():
 			each.call()

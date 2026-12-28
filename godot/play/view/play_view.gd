@@ -22,6 +22,7 @@ var _guards: Array[Character] = []
 var _items := ItemsView.new()
 var _arc: ArcView
 var _ring := ThreatRing.new()
+var _partings: Array[Vector4] = []
 
 
 func _init(sim: Sim, stage: LevelView, rig: CameraRig) -> void:
@@ -53,8 +54,8 @@ func restart() -> void:
 
 
 func leave() -> void:
-	for body in _guards.size() + 1:
-		_stage.part(body, Vector3.ZERO, 0.0)
+	_partings.clear()
+	_stage.part(Vector4.ZERO, _partings)
 
 
 func wear(uniform: Uniforms.Id) -> void:
@@ -79,8 +80,9 @@ func update(of_tick: float, world_dt: float, real_dt: float) -> void:
 	var eye := _rig.position
 	_scout.act(_sim, player_at, _rig, _footing, world_dt)
 	_scout.change_clothes(real_dt)
-	_stage.part(0, at, _scout.girth(_sim, player_at))
+	_partings.clear()
 	_update_guards(eye, world_dt)
+	_stage.part(Vector4(at.x, at.y, at.z, _scout.girth(_sim, player_at)), _partings)
 	_scout.visible = eye.distance_to(at + Vector3.UP * _sim.player.height() * 0.75) > INSIDE_BODY
 	_ring.update(_sim.player.sneaking(), at, _sim.guards, guards_at, world_dt)
 	_items.update(_sim.throwing, eye, player_at.behind, world_dt)
@@ -95,7 +97,8 @@ func _update_guards(eye: Vector3, dt: float) -> void:
 		var guard := _sim.guards[i]
 		var body := _guards[i]
 		var at := guards_at[i].position
-		_stage.part(i + 1, at, GUARD_GIRTH if guard.present else 0.0)
+		if guard.present:
+			_partings.append(Vector4(at.x, at.y, at.z, GUARD_GIRTH))
 		var away := Flat.distance(at, eye)
 		body.visible = guard.present and (away < CASTS_INTO_VIEW or _in_sight(edges, at + CHEST))
 		if not body.visible:

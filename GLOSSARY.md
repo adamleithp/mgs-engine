@@ -91,3 +91,43 @@ _Avoid_: AI settings, difficulty
 **Lesson**:
 One change in the **Orders** that the **Player** is told about.
 _Avoid_: Hint, tip
+
+### The schedule
+
+**Round**:
+Everything a **Guard** does from appearing to the end of their last **Stop**, worked out from their stops. It can start again.
+_Avoid_: Patrol, route, path
+
+**Stop**:
+A place in a **Round** where a **Guard** arrives, waits and leaves, each at a set moment.
+_Avoid_: Waypoint, node, keyframe
+
+**Leg**:
+The walk between two **Stops**. It takes exactly the time between them, so its pace follows from the schedule.
+_Avoid_: Segment, path
+
+**Tick**:
+One sixtieth of a second, the step in which everything in the valley happens.
+_Avoid_: Frame, step
+
+### Making a level
+
+**Checkpoint**:
+A place, a moment and what the **Player** carries, from which a **Run** can start.
+_Avoid_: Spawn, save point
+
+**Whereabouts**:
+A place, a moment and what is selected, written on one line, such as `MV-G6.95 @00:25+00 guard-2 stop 3`.
+_Avoid_: Coordinates, reference, location
+
+**Edit**:
+One change to the level that is undone in one go, however many things it touches. A drag is one edit from press to release.
+_Avoid_: Command, action, transaction
+
+**Onlooker**:
+The imagined **Player**, of a chosen **Stance** and **Hidden**, for whom the editor draws what the **Guards** can see.
+_Avoid_: Dummy, viewer
+
+**Silhouette**:
+The three heights on a body that a **Guard** looks for. They sink as the body does.
+_Avoid_: Hitbox, sample points

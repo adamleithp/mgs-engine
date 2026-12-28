@@ -11,6 +11,10 @@ const BREAKS: Array[bool] = [false, false, true, false]
 const CARRY_LIMIT := 5
 
 
+static func key(kind: Kind) -> String:
+	return NAMES[kind].to_lower()
+
+
 static func kind_of(name: String) -> Kind:
 	return Kind[name.to_upper()]
 

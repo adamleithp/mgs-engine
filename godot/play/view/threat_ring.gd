@@ -3,7 +3,7 @@ extends MeshInstance3D
 
 const SHADER := preload("res://play/shaders/threat_ring.gdshader")
 const PRIORITY := 120
-const MOST_GUARDS := 8
+const MOST_GUARDS := 32
 const SEGMENTS := 144
 const WAVES := 3
 const CLOCK_LASTS := 6.0

@@ -1,20 +1,16 @@
 class_name Disturbance
 extends RefCounted
 
-enum Source { PLAYER, OBJECT, BLEAT }
-
 const DIVE_LOUDNESS := 7.0
 const LOUDEST_LANDING := 16.0
 
 var position: Vector3
 var radius: float
-var source: Source
 
 
-func _init(at: Vector3, carries: float, from: Source) -> void:
+func _init(at: Vector3, carries: float) -> void:
 	position = at
 	radius = carries
-	source = from
 
 
 static func of(event: SimEvent, player: Vector3, muffled: bool) -> Disturbance:
@@ -26,11 +22,11 @@ static func of(event: SimEvent, player: Vector3, muffled: bool) -> Disturbance:
 		SimEvent.Type.DIVE:
 			return _by_player(player, muffled, DIVE_LOUDNESS)
 		SimEvent.Type.BLEAT:
-			return Disturbance.new(player, Disguise.BLEAT_HEARD, Source.BLEAT)
+			return Disturbance.new(player, Disguise.BLEAT_HEARD)
 		SimEvent.Type.IMPACT:
-			return Disturbance.new(event.position, event.heard, Source.OBJECT)
+			return Disturbance.new(event.position, event.heard)
 	return null
 
 
 static func _by_player(at: Vector3, muffled: bool, carries: float) -> Disturbance:
-	return null if muffled or carries <= 0.0 else Disturbance.new(at, carries, Source.PLAYER)
+	return null if muffled or carries <= 0.0 else Disturbance.new(at, carries)

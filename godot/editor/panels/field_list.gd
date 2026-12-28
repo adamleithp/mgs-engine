@@ -41,7 +41,9 @@ func number(caption: String, value: float, least: float, most: float, step: floa
 	spin.suffix = unit
 	spin.value = value
 	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spin.value_changed.connect(func(wanted: float) -> void: entered.call(wanted))
+	spin.value_changed.connect(func(wanted: float) -> void:
+		entered.call(wanted)
+		spin.get_line_edit().release_focus())
 	_row(caption, spin)
 
 

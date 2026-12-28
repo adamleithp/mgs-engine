@@ -58,7 +58,8 @@ func test_changing_the_wait_keeps_the_arrival() -> void:
 func test_placing_a_guard_at_a_moment_puts_them_there() -> void:
 	var pose := RoundPose.new()
 	for tick: int in [10, 90, 500, 5000]:
-		var index := Timetable.pass_through(_level.nav, _guard, Vector2(0.0, 5.0), tick)
+		Timetable.pass_through(_level.nav, _guard, Vector2(0.0, 5.0), tick)
+		var index := Timetable.stop_covering(_guard, tick)
 		_guard.plan(_level)
 		_guard.round.sample(tick, pose)
 		near(Vector2(pose.position.x, pose.position.z).distance_to(Vector2(0.0, 5.0)), 0.0, 0.01, "distance at %d" % tick)

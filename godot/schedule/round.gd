@@ -15,7 +15,7 @@ var _stops: Array[Stop]
 var _ending: GuardPost.Ending
 var _phase: float
 var _starts := PackedInt32Array()
-var _walked := PackedFloat32Array([0.0])
+var _strides := PackedFloat64Array([0.0])
 var _arriving := PackedFloat32Array()
 var _resting := PackedFloat32Array()
 var _leaving := PackedFloat32Array()
@@ -39,10 +39,14 @@ func lap_at(tick: int) -> int:
 	return maxi(0, tick - first_tick()) / lap_ticks if lap_ticks else 0
 
 
+func in_first_lap(tick: int) -> int:
+	return tick - lap_at(tick) * lap_ticks
+
+
 func sample(tick: int, into: RoundPose) -> void:
 	into.on_duty = tick >= first_tick() and not (_ending == GuardPost.Ending.LEAVE and tick >= _stops[-1].leaves)
 	into.lap = lap_at(tick)
-	var local := clampi(tick - into.lap * lap_ticks, first_tick(), maxi(first_tick(), tick))
+	var local := maxi(first_tick(), in_first_lap(tick))
 	var index := _starts.bsearch(local, false) - 1
 	var elapsed := local - _starts[index]
 	if index < _stops.size() and elapsed < _hold_of(index):
@@ -51,7 +55,7 @@ func sample(tick: int, into: RoundPose) -> void:
 		_walk(index, local - legs[index].starts, tick, into)
 	else:
 		_stand(index, elapsed, tick, into)
-	into.travelled += into.lap * lap_length
+	into.strides += into.lap * _strides[-1]
 
 
 func _plan_legs(post: GuardPost) -> void:
@@ -62,14 +66,14 @@ func _plan_legs(post: GuardPost) -> void:
 	if _ending == GuardPost.Ending.REPEAT:
 		_add_leg(_stops[-1], _stops[0], maxi(post.back_at, _stops[-1].leaves + 1))
 		lap_ticks = legs[-1].ends - first_tick()
-		lap_length = _walked[-1]
 
 
 func _add_leg(from: Stop, to: Stop, arrives: int) -> void:
 	var rests := to.holds > 0 or (to == _stops[-1] and _ending == GuardPost.Ending.STAY)
 	var leg := Leg.new(_level.nav, from, to, arrives, rests)
 	legs.append(leg)
-	_walked.append(_walked[-1] + leg.length)
+	lap_length += leg.length
+	_strides.append(_strides[-1] + leg.strides_at(leg.length))
 
 
 func _plan_turns() -> void:
@@ -116,7 +120,7 @@ func _stand(index: int, elapsed: int, tick: int, into: RoundPose) -> void:
 	into.position = _level.standing_at(_stops[index].at)
 	into.facing = _standing_heading(index, elapsed, departing)
 	into.speed = 0.0
-	into.travelled = _walked[index]
+	into.strides = _strides[index]
 	into.stop = index
 	var left := _hold_of(index) - elapsed if index < legs.size() else roundi(SWAY_FADE)
 	var settled := smoothstep(0.0, SWAY_FADE, minf(elapsed, left))
@@ -129,7 +133,7 @@ func _walk(index: int, elapsed: int, tick: int, into: RoundPose) -> void:
 	into.position = _level.standing_at(leg.point_at(distance))
 	into.facing = Heading.toward(_leaving[index], leg.heading_at(distance), TURN * elapsed)
 	into.speed = leg.speed(elapsed)
-	into.travelled = _walked[index] + distance
+	into.strides = _strides[index] + leg.strides_at(distance)
 	into.stop = RoundPose.WALKING
 	into.look = _sway(WALK_SWAY, tick)
 

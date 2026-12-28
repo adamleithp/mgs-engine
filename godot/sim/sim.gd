@@ -23,6 +23,7 @@ var times_spotted := 0
 var _guard_bodies: Array[RID] = []
 var _noises: Array[Disturbance] = []
 var _target := Target.new()
+var _allowed := Command.new()
 
 
 func _init(place: Level, from: Checkpoint) -> void:
@@ -97,16 +98,17 @@ func _advance(command: Command) -> void:
 func _placed_items() -> Array[LyingItem]:
 	var placed: Array[LyingItem] = []
 	for pickup in level.pickups:
-		var under := physics.ground(Vector3(pickup.x, 50.0, pickup.z))
-		var height := under.point.y if under else 0.0
-		placed.append(LyingItem.new(Items.kind_of(pickup.item), Vector3(pickup.x, height + FlyingItem.RADIUS, pickup.z)))
+		var at := level.standing_at(pickup.at)
+		var under := physics.landing(at)
+		placed.append(LyingItem.new(Items.kind_of(pickup.item), (under.point if under else at) + Vector3.UP * FlyingItem.RADIUS))
 	return placed
 
 
 func _step_player(command: Command) -> void:
-	disguise.handle(command, Command.Hands.AIMING if throwing.busy() else Command.Hands.FREE, TICK)
-	throwing.handle(command, TICK)
-	player.step(command, _hands(), TICK)
+	_allowed.copy(command)
+	disguise.restrict(_allowed, Command.Hands.AIMING if throwing.busy() else Command.Hands.FREE, TICK)
+	throwing.restrict(_allowed, TICK)
+	player.step(_allowed, _hands(), TICK)
 
 
 func _hands() -> Command.Hands:

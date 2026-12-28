@@ -1,8 +1,6 @@
 class_name WatchMap
 extends RefCounted
 
-signal grown
-
 const CELL := 2.0
 const EVERY := 30
 const BUDGET_USEC := 3000
@@ -80,7 +78,7 @@ func _measure_ground() -> void:
 	for cell in _points.size():
 		var x := (cell % _across + 0.5) * CELL - _level.half_size
 		var z := (cell / _across + 0.5) * CELL - _level.half_size
-		_points[cell] = Vector3(x, _level.stand_height(x, z) + _onlooker.height, z)
+		_points[cell] = _level.standing_at(Vector2(x, z))
 
 
 func _look(guard: GuardPost) -> void:
@@ -88,6 +86,7 @@ func _look(guard: GuardPost) -> void:
 	if not _pose.on_duty:
 		return
 	var reach := _onlooker.reach
+	var heights := _onlooker.heights
 	var eye := _pose.position + Vector3.UP * GuardTuning.EYE
 	var least := _cell(eye.x - reach, eye.z - reach)
 	var most := _cell(eye.x + reach, eye.z + reach)
@@ -97,9 +96,8 @@ func _look(guard: GuardPost) -> void:
 			if _marked[cell] == _tick:
 				continue
 			var point := _points[cell]
-			var away := Vector2(point.x - eye.x, point.z - eye.z)
-			var off := absf(angle_difference(_pose.heading, atan2(away.x, away.y)))
-			if away.length() <= reach * Sight.attention(off) and not _physics.blocked(eye, point):
+			var off := absf(angle_difference(_pose.heading, Flat.yaw_of(point - eye)))
+			if Flat.distance(point, eye) <= Sight.furthest(reach, off) and Sight.glimpses(eye, point, heights, _physics):
 				_counts[cell] += 1
 				_marked[cell] = _tick
 
@@ -116,4 +114,3 @@ func _draw() -> void:
 	for cell in _counts.size():
 		shares[cell] = _counts[cell] / samples
 	texture.update(Image.create_from_data(_across, _across, false, Image.FORMAT_RF, shares.to_byte_array()))
-	grown.emit()

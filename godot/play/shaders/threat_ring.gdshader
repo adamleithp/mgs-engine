@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled, skip_vertex_transform;
 
-const int GUARDS = 8;
+const int GUARDS = 32;
 const float WAVES = 3.0;
 
 uniform float clock;

@@ -3,11 +3,11 @@ extends EditTool
 
 const STARTS_AFTER := 4.0
 
+var _held: Handle
+var _edit: LevelEdit
 var _from := Vector2.ZERO
 var _offset := Vector2.ZERO
-var _holding := false
-var _moving := false
-var _body := false
+var _tick := 0
 
 
 func name() -> String:
@@ -23,74 +23,66 @@ func press(at: Pointer, picked: Handle) -> void:
 		bench.selection.clear()
 		return
 	bench.selection.pick(picked.subject, picked.stop)
+	if not at.on_ground:
+		return
+	_held = picked
 	_from = at.screen
-	_body = picked.is_body
-	_holding = at.on_ground
-	if _holding and not _body:
-		_offset = bench.selection.spot - at.ground
+	_offset = Vector2.ZERO if picked.is_body else bench.selection.spot - at.ground
 
 
 func drag(at: Pointer) -> void:
-	if not _holding or not at.on_ground:
+	if not _held or not at.on_ground:
 		return
-	if not _moving:
+	if not _edit:
 		if at.screen.distance_to(_from) < STARTS_AFTER:
 			return
 		_start()
+	if not _edit.is_open:
+		return
 	var target := at.ground + _offset
 	_move(target.round() if at.shifted else target)
 
 
 func release(_at: Pointer) -> void:
-	_holding = false
-	if _moving:
-		_moving = false
-		bench.history.finish()
-		bench.selection.changed.emit()
+	if _edit:
+		bench.history.keep(_edit)
+	_let_go()
 
 
 func put_down() -> void:
-	if _moving:
-		bench.history.cancel()
-	_holding = false
-	_moving = false
+	if _edit:
+		bench.history.abandon(_edit)
+	_let_go()
 
 
 func _start() -> void:
-	_moving = true
-	var subject := bench.selection.subject
-	bench.history.begin("Move %s" % subject.id)
-	if _body:
-		_offset = Vector2.ZERO
-		_hold_guard_here()
+	_edit = bench.history.begin("Move %s" % _held.subject.id)
+	_edit.abandoned.connect(bench.selection.pick.bind(_held.subject, _held.stop))
+	if _held.is_body:
+		bench.playhead.playing = false
+		_tick = (_held.subject as GuardPost).round.in_first_lap(bench.playhead.tick)
 
 
-func _hold_guard_here() -> void:
-	bench.playhead.playing = false
-	var guard := bench.selection.guard
-	var pose := RoundPose.new()
-	guard.round.sample(bench.playhead.tick, pose)
-	var tick := bench.playhead.tick - pose.lap * guard.round.lap_ticks
-	var twin := Timetable.copy(guard)
-	var index := Timetable.pass_through(bench.level.nav, twin, Vector2(pose.position.x, pose.position.z), tick)
-	bench.history.rewrite(guard, twin.write())
-	bench.selection.pick(guard, index)
+func _let_go() -> void:
+	_held = null
+	_edit = null
 
 
 func _move(target: Vector2) -> void:
-	var subject := bench.selection.subject
-	var guard := bench.selection.guard
+	var guard := _held.subject as GuardPost
 	if not guard:
-		var written := subject.write()
+		var written := _held.subject.write()
 		written.x = snappedf(target.x, 0.001)
 		written.z = snappedf(target.y, 0.001)
-		bench.history.rewrite(subject, written)
-		return
-	var twin := Timetable.copy(guard)
-	if bench.selection.stop == Selection.NONE:
-		var shift := target - guard.at
-		for stop in twin.stops:
-			stop.at += shift
+		_edit.rewrite(_held.subject, written)
+	elif _held.is_body:
+		_hold_guard_at(target, guard)
+	elif _held.stop == Selection.NONE:
+		_edit.reschedule(guard, func(twin: GuardPost) -> void: Timetable.shift(twin, target - twin.stops[0].at))
 	else:
-		twin.stops[bench.selection.stop].at = target
-	bench.history.rewrite(guard, twin.write())
+		_edit.reschedule(guard, func(twin: GuardPost) -> void: twin.stops[_held.stop].at = target)
+
+
+func _hold_guard_at(target: Vector2, guard: GuardPost) -> void:
+	_edit.reschedule(guard, func(twin: GuardPost) -> void: Timetable.pass_through(bench.level.nav, twin, target, _tick))
+	bench.selection.pick(guard, Timetable.stop_covering(guard, _tick))

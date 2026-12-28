@@ -18,6 +18,8 @@ const KEYS: Dictionary[String, String] = {
 	"Q": "Sense, on or off",
 	"Right mouse": "Look closer",
 	"V": "Swap shoulder",
+	"P": "Pause",
+	"Esc or F1": "Back to the editor",
 }
 
 var _title := Ink.label(104, Ink.PAPER, Ink.FIGURES)

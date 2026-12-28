@@ -109,7 +109,7 @@ func nearest() -> LyingItem:
 	return best
 
 
-func handle(command: Command, dt: float) -> void:
+func restrict(command: Command, dt: float) -> void:
 	since_throw += dt
 	since_pickup += dt
 	if not command.aim:

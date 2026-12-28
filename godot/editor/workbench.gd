@@ -5,11 +5,13 @@ signal told(what: String)
 signal tool_changed
 signal play_asked(from: Checkpoint)
 
+const CLOSE_LOOK := 35.0
+
 var level: Level
 var physics := PhysicsWorld.new()
 var bodies: LevelBodies
 var history: EditHistory
-var selection := Selection.new()
+var selection: Selection
 var layers := Layers.new()
 var playhead: Playhead
 var onlooker := Onlooker.new()
@@ -21,6 +23,7 @@ var tool: EditTool
 func _init(opened: Level) -> void:
 	level = opened
 	bodies = LevelBodies.new(physics, level)
+	selection = Selection.new(level)
 	history = EditHistory.new(level)
 	playhead = Playhead.new(level.length)
 	camera = GodCamera.new(level)
@@ -47,40 +50,35 @@ func take_up(next: EditTool) -> void:
 
 
 func whereabouts(at: Vector2) -> String:
-	var parts := PackedStringArray([GridRef.text(level, at), "@" + LevelClock.text(playhead.tick)])
-	if selection.subject:
-		parts.append(selection.subject.id)
-	if selection.stop != Selection.NONE:
-		parts.append("stop %d" % (selection.stop + 1))
-	var near := level.place_near(at)
-	if near:
-		parts.append("(%s)" % near.name)
-	return " ".join(parts)
+	var here := Whereabouts.new()
+	here.at = at
+	here.tick = playhead.tick
+	here.id = selection.subject.id if selection.subject else ""
+	here.stop = selection.stop
+	return here.text(level)
 
 
 func go_to(written: String) -> bool:
-	var found := false
-	for word in written.replace(",", " ").split(" ", false):
-		var tick := LevelClock.parse(word.trim_prefix("@"))
-		var at := GridRef.parse(level.half_size, word)
-		var placed := level.find(word.to_lower())
-		if tick >= 0:
-			playhead.seek(tick)
-			found = true
-		elif placed:
-			selection.pick(placed)
-			camera.frame(placed.at, 35.0)
-			found = true
-		elif at.is_finite():
-			camera.frame(at, 35.0)
-			found = true
-	return found or _go_to_name(written.strip_edges().to_lower())
+	var there := Whereabouts.parse(level, written)
+	if not there.says_something():
+		return _go_to_name(written.strip_edges().to_lower())
+	if there.tick != Whereabouts.NOT_SAID:
+		playhead.seek(there.tick)
+	if there.id:
+		var placed := level.find(there.id)
+		var guard := placed as GuardPost
+		selection.pick(placed, there.stop if guard and there.stop < guard.stops.size() else Selection.NONE)
+	if there.at.is_finite():
+		camera.frame(there.at, CLOSE_LOOK)
+	elif there.id:
+		camera.frame(selection.spot, CLOSE_LOOK)
+	return true
 
 
 func edit_guard(label: String, change: Callable) -> void:
-	var twin := Timetable.copy(selection.guard)
-	change.call(twin)
-	history.once(label, selection.guard, twin.write())
+	var edit := history.begin(label)
+	edit.reschedule(selection.guard, change)
+	history.keep(edit)
 
 
 func edit_stop(label: String, change: Callable) -> void:
@@ -96,7 +94,7 @@ func retime_stop(label: String, change: Callable, tick: int) -> void:
 	edit_guard(label, func(twin: GuardPost) -> void: change.call(twin, index, tick, true))
 
 
-func edit(label: String, changes: Dictionary) -> void:
+func rewrite(label: String, changes: Dictionary) -> void:
 	var written := selection.subject.write()
 	written.merge(changes, true)
 	history.once(label, selection.subject, written)
@@ -124,7 +122,7 @@ func turn_selected(by: float) -> void:
 		edit_stop("Turn", func(turned: Stop) -> void: turned.faces = wrapf(from + by, -PI, PI))
 	elif selection.subject is Prop or selection.subject is Checkpoint:
 		var yaw: float = selection.subject.write().yaw
-		edit("Turn", {yaw = wrapf(yaw + by, -PI, PI)})
+		rewrite("Turn", {yaw = wrapf(yaw + by, -PI, PI)})
 
 
 func step_to_key(way: int) -> void:
@@ -145,7 +143,7 @@ func remove_selected() -> void:
 	var guard := selection.guard
 	if guard and selection.stop != Selection.NONE and guard.stops.size() > 1:
 		var gone := selection.stop
-		edit_guard("Remove stop", func(twin: GuardPost) -> void: Timetable.remove_stop(twin, gone))
+		edit_guard("Remove stop", func(twin: GuardPost) -> void: twin.stops.remove_at(gone))
 		selection.pick(guard, mini(gone, guard.stops.size() - 1))
 		return
 	var subject := selection.subject
@@ -154,10 +152,9 @@ func remove_selected() -> void:
 	if subject.id == Checkpoint.START or subject.id == Place.GOAL:
 		say("Every level needs its start and its goal")
 		return
-	history.begin("Remove %s" % subject.id)
-	history.remove(subject)
-	history.finish()
-	selection.clear()
+	var edit := history.begin("Remove %s" % subject.id)
+	edit.remove(subject)
+	history.keep(edit)
 	say("Removed %s" % subject.title())
 
 
@@ -168,13 +165,12 @@ func duplicate_selected(at: Vector2) -> void:
 	var written := subject.write()
 	var twin := LevelStore.blank(subject.kind(), written)
 	twin.id = level.unused_id(subject)
-	var shift := (at if at.is_finite() else subject.at + Vector2.ONE * 2.0) - subject.at
-	twin.move_to(subject.at + shift)
+	var target := at if at.is_finite() else subject.at + Vector2.ONE * 2.0
+	twin.move_to(target)
 	var guard := twin as GuardPost
 	if guard:
 		guard.name = "Guard %s" % guard.id.get_slice("-", 1)
-		for stop in guard.stops:
-			stop.at += shift
+		Timetable.shift(guard, target - subject.at)
 	add("Duplicate %s" % subject.id, twin)
 
 
@@ -189,9 +185,9 @@ func save() -> void:
 
 
 func add(label: String, placed: Placement) -> void:
-	history.begin(label)
-	history.add(placed)
-	history.finish()
+	var edit := history.begin(label)
+	edit.add(placed)
+	history.keep(edit)
 	selection.pick(placed)
 
 
@@ -228,13 +224,12 @@ func _go_to_name(wanted: String) -> bool:
 		for placed: Placement in shelf:
 			if wanted in placed.title().to_lower():
 				selection.pick(placed)
-				camera.frame(placed.at, 35.0)
+				camera.frame(placed.at, CLOSE_LOOK)
 				return true
 	return false
 
 
 func _report(done: String, label: String) -> void:
-	selection.settle(level)
 	say("%s: %s" % [done, label] if label else "Nothing left to %s" % ("undo" if done == "Undid" else "redo"))
 
 

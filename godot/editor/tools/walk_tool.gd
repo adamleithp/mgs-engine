@@ -22,35 +22,30 @@ func press(at: Pointer, picked: Handle) -> void:
 		return
 	if not guard or not at.on_ground:
 		return
-	var twin := Timetable.copy(guard)
-	var index := Timetable.append_stop(bench.level.nav, twin, at.ground, _speed(at))
-	bench.history.once("Walk %s on" % guard.id, guard, twin.write())
+	bench.edit_guard("Walk %s on" % guard.id, func(twin: GuardPost) -> void:
+		Timetable.append_stop(bench.level.nav, twin, at.ground, _speed(at)))
 	bench.playhead.playing = false
-	bench.playhead.seek(twin.stops[index].arrives)
-	bench.selection.pick(guard, index)
-	_path.clear()
+	bench.playhead.seek(guard.stops[-1].arrives)
+	bench.selection.pick(guard, guard.stops.size() - 1)
+	_path = PackedVector2Array()
 
 
 func hover(at: Pointer) -> void:
-	_path.clear()
+	_path = PackedVector2Array()
 	_caption = ""
 	var guard := bench.selection.guard
 	if not guard or not at.on_ground:
 		return
-	var last := guard.stops[-1]
-	_path = bench.level.nav.path(last.at, at.ground)
-	if _path.is_empty():
+	var leg := Timetable.next_leg(bench.level.nav, guard, at.ground, _speed(at))
+	if not leg.reachable:
 		_caption = "No way to walk there"
 		return
-	var length := 0.0
-	for i in range(1, _path.size()):
-		length += _path[i].distance_to(_path[i - 1])
-	var seconds := length / _speed(at)
-	_caption = "%.0f m, %.1f s, there at %s" % [length, seconds, LevelClock.text(last.leaves + LevelClock.ticks(seconds))]
+	_path = leg.points
+	_caption = "%.0f m, %.1f s, there at %s" % [leg.length, leg.ticks * LevelClock.TICK, LevelClock.text(leg.ends)]
 
 
 func put_down() -> void:
-	_path.clear()
+	_path = PackedVector2Array()
 	_caption = ""
 
 

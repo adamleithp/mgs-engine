@@ -1,7 +1,7 @@
 class_name WorldOverlay
 extends Node3D
 
-const SURVEYS_PER_FRAME := 4
+const SURVEY_USEC := 2000
 const FAINT := 0.45
 const PREVIEW_DASH := 0.9
 
@@ -13,6 +13,7 @@ class Shown:
 	var figure: Character
 	var fan: SightFan
 	var route: RouteRibbon
+	var traced: Round
 
 
 var _bench: Workbench
@@ -44,6 +45,7 @@ func _init(bench: Workbench, view: LevelView) -> void:
 
 
 func step() -> void:
+	_trace_routes()
 	_pose_guards()
 	if _bench.layers.shows(Layers.Kind.SIGHT):
 		_survey()
@@ -97,6 +99,7 @@ func _pose_guards() -> void:
 			guard.round.sample(tick + 1, _ahead)
 			pose.position = pose.position.lerp(_ahead.position, part)
 			pose.facing = lerp_angle(pose.facing, _ahead.facing, part)
+			pose.strides = lerpf(pose.strides, _ahead.strides, part)
 			pose.look = lerpf(pose.look, _ahead.look, part)
 		var shown := _guards[guard.id]
 		shown.figure.show_pose(pose, since)
@@ -104,21 +107,32 @@ func _pose_guards() -> void:
 
 
 func _survey() -> void:
-	var count := _bench.level.guards.size()
+	var guards := _bench.level.guards
 	var chosen := _bench.selection.guard
+	for guard in guards:
+		_guards[guard.id].fan.look_from(poses[guard.id], 1.0 if guard == chosen else FAINT if chosen else 0.85)
 	if chosen:
-		_guards[chosen.id].fan.look_from(poses[chosen.id], 1.0)
-	for i in mini(count, SURVEYS_PER_FRAME):
-		var guard := _bench.level.guards[(_survey_from + i) % count]
-		if guard != chosen:
-			_guards[guard.id].fan.look_from(poses[guard.id], FAINT if chosen else 0.85)
-	_survey_from = (_survey_from + SURVEYS_PER_FRAME) % maxi(1, count)
+		_guards[chosen.id].fan.survey()
+	var until := Time.get_ticks_usec() + SURVEY_USEC
+	for i in guards.size():
+		_survey_from = (_survey_from + 1) % guards.size()
+		if _guards[guards[_survey_from].id].fan.survey() and Time.get_ticks_usec() > until:
+			return
 
 
 func _resurvey() -> void:
 	watch.forget_ground()
 	for id in _guards:
 		_guards[id].fan.forget()
+
+
+func _trace_routes() -> void:
+	for guard in _bench.level.guards:
+		var shown := _guards[guard.id]
+		if shown.traced != guard.round:
+			shown.traced = guard.round
+			shown.route.trace(_bench.level, guard, GuardColours.of(_bench.level, guard))
+			watch.restart()
 
 
 func _draw_guard(guard: GuardPost) -> void:
@@ -132,7 +146,6 @@ func _draw_guard(guard: GuardPost) -> void:
 	_guards[guard.id] = shown
 	poses[guard.id] = RoundPose.new()
 	guard.round.sample(_bench.playhead.tick, poses[guard.id])
-	shown.route.trace(_bench.level, guard, colour)
 
 
 func _draw_all_guards() -> void:
@@ -147,15 +160,10 @@ func _draw_all_guards() -> void:
 
 
 func _on_changed(placed: Placement) -> void:
-	var guard := placed as GuardPost
-	if guard:
-		if _guards.has(guard.id):
-			_guards[guard.id].route.trace(_bench.level, guard, GuardColours.of(_bench.level, guard))
-		else:
-			_draw_all_guards()
-		watch.restart()
+	if placed is GuardPost and not _guards.has(placed.id):
+		_draw_all_guards()
 	elif placed is Prop:
-		_retrace()
+		_resurvey()
 	_surround()
 
 
@@ -164,14 +172,8 @@ func _on_removed(placed: Placement) -> void:
 		_draw_all_guards()
 		watch.restart()
 	elif placed is Prop:
-		_retrace()
+		_resurvey()
 	_surround()
-
-
-func _retrace() -> void:
-	for guard in _bench.level.guards:
-		_guards[guard.id].route.trace(_bench.level, guard, GuardColours.of(_bench.level, guard))
-	_resurvey()
 
 
 func _surround() -> void:

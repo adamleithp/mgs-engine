@@ -32,7 +32,7 @@ func _init(bench: Workbench) -> void:
 
 
 func _add_tool(row: HBoxContainer, index: int) -> void:
-	var button := Look.toggle(Toolbox.NAMES[index], Toolbox.TIPS[index], index == Toolbox.SELECT, func(on: bool) -> void:
+	var button := Look.toggle(Toolbox.NAMES[index], "%d: %s" % [index + 1, Toolbox.TIPS[index]], index == Toolbox.SELECT, func(on: bool) -> void:
 		_bench.take_up_tool(index if on else Toolbox.SELECT))
 	_tools.append(button)
 	row.add_child(button)

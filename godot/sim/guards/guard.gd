@@ -84,12 +84,12 @@ func double_take_left() -> float:
 	return 1.0 - _state_time / GuardTuning.DOUBLE_TAKE if state == State.DOUBLE_TAKE else 0.0
 
 
-func hear(noise: Disturbance) -> bool:
+func hear(noise: Disturbance) -> void:
 	if not present or state == State.ALERT or state == State.DOUBLE_TAKE:
-		return false
+		return
 	var away := Flat.distance(position, noise.position)
 	if away > noise.radius:
-		return false
+		return
 	last_known = noise.position
 	notice = maxf(notice, GuardTuning.CURIOUS_AT + 0.01 + 0.2 * (1.0 - away / noise.radius))
 	if _undisturbed():
@@ -97,11 +97,10 @@ func hear(noise: Disturbance) -> bool:
 	else:
 		_state_time = 0.0
 		_walker.forget_path()
-	return true
 
 
 func feel(blow_from: Vector3) -> void:
-	hear(Disturbance.new(blow_from, INF, Disturbance.Source.PLAYER))
+	hear(Disturbance.new(blow_from, INF))
 
 
 func come_to(at: Vector3) -> void:
