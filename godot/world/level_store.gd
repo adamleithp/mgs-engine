@@ -75,13 +75,10 @@ static func text(level: Level) -> String:
 	lines.append('\t"name": %s' % JSON.stringify(level.name))
 	lines.append('\t"length": %d' % level.length)
 	lines.append('\t"sun": %s' % JSON.stringify([level.sun.x, level.sun.y, level.sun.z]))
-	var by_kind: Dictionary[Placement.Kind, PackedStringArray] = {}
-	for placed in level.everything():
-		var rows: PackedStringArray = by_kind.get_or_add(placed.kind(), PackedStringArray())
-		rows.append("\t\t" + JSON.stringify(placed.write(), "", false))
-		by_kind[placed.kind()] = rows
 	for section in SECTIONS:
-		var rows: PackedStringArray = by_kind.get(SECTIONS[section], PackedStringArray())
+		var rows := PackedStringArray()
+		for placed: Placement in level.shelf(SECTIONS[section]):
+			rows.append("\t\t" + JSON.stringify(placed.write(), "", false))
 		lines.append('\t"%s": [\n%s\n\t]' % [section, ",\n".join(rows)])
 	return "{\n%s\n}\n" % ",\n".join(lines)
 

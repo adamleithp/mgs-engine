@@ -2,7 +2,7 @@ class_name Timeline
 extends Control
 
 const NAMES := 168.0
-const RULER := 26.0
+const RULER := 32.0
 const LANE := 27.0
 const EDGE := 6.0
 const LEAST_CLIP := 7.0
@@ -10,6 +10,8 @@ const CLOSEST := 6.0
 const ZOOM_STEP := 1.15
 const TICK_STEPS: Array[int] = [1, 10, 30, 60, 300, 600, 1800, 3600, 18000]
 const LEGIBLE := 74.0
+const LABEL := 50.0
+const FLAG_TOP := 16.0
 
 enum Grip { NONE, SCRUB, MOVE, START, END, RETURN, PAN }
 
@@ -205,7 +207,7 @@ func _checkpoint_at(at: Vector2) -> Checkpoint:
 	if at.y > RULER:
 		return null
 	for checkpoint in _bench.level.checkpoints:
-		if absf(x_at(checkpoint.tick) + 4.0 - at.x) < 7.0 and at.y > RULER * 0.45:
+		if absf(x_at(checkpoint.tick) + 4.0 - at.x) < 7.0 and at.y > FLAG_TOP - 2.0:
 			return checkpoint
 	return null
 
@@ -308,13 +310,14 @@ func _draw_ruler() -> void:
 		var text := LevelClock.text(tick)
 		draw_line(Vector2(x, RULER - 7.0), Vector2(x, RULER), Look.FAINT)
 		draw_line(Vector2(x, RULER), Vector2(x, size.y), Color(Look.LINE, 0.35))
-		draw_string(_font, Vector2(x + 3.0, 12.0), text if step < 60 else text.get_slice("+", 0), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.DIM)
+		if x + LABEL < size.x:
+			draw_string(_font, Vector2(x + 3.0, 12.0), text if step < 60 else text.get_slice("+", 0), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Look.DIM)
 		tick += step
 	for checkpoint in _bench.level.checkpoints:
 		var x := x_at(checkpoint.tick)
 		var colour := Look.INK if _bench.selection.subject == checkpoint else Look.STRAW
-		draw_line(Vector2(x, 10.0), Vector2(x, RULER), colour, 1.5)
-		draw_colored_polygon(PackedVector2Array([Vector2(x, 10.0), Vector2(x + 9.0, 14.0), Vector2(x, 18.0)]), colour)
+		draw_line(Vector2(x, FLAG_TOP), Vector2(x, RULER), colour, 1.5)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, FLAG_TOP), Vector2(x + 9.0, FLAG_TOP + 4.0), Vector2(x, FLAG_TOP + 8.0)]), colour)
 
 
 func _draw_names() -> void:

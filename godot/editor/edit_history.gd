@@ -11,6 +11,7 @@ const DEEPEST := 500
 class Change:
 	var id: String
 	var kind: Placement.Kind
+	var order := -1
 	var before: Dictionary
 	var after: Dictionary
 
@@ -81,6 +82,7 @@ func add(placed: Placement) -> void:
 	change.after = placed.write()
 	_open.changes[placed.id] = change
 	_level.add(placed)
+	change.order = _order_of(placed)
 
 
 func remove(placed: Placement) -> void:
@@ -139,8 +141,13 @@ func _change_of(placed: Placement) -> Change:
 		change.id = placed.id
 		change.kind = placed.kind()
 		change.before = placed.write()
+		change.order = _order_of(placed)
 		_open.changes[placed.id] = change
 	return _open.changes[placed.id]
+
+
+func _order_of(placed: Placement) -> int:
+	return _level.shelf(placed.kind()).find(placed)
 
 
 func _joined(edit: Edit) -> bool:
@@ -170,7 +177,7 @@ func _apply(edit: Edit, backwards: bool) -> void:
 		elif placed:
 			_level.rewrite(placed, target)
 		else:
-			_level.add(LevelStore.blank(change.kind, target))
+			_level.add(LevelStore.blank(change.kind, target), change.order)
 
 
 func _touch() -> void:

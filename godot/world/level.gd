@@ -119,10 +119,6 @@ func find(wanted: String) -> Placement:
 	return _by_id.get(wanted)
 
 
-func everything() -> Array[Placement]:
-	return _by_id.values()
-
-
 func place_near(at: Vector2) -> Place:
 	var best: Place = null
 	for place in places:
@@ -139,15 +135,30 @@ func unused_id(placed: Placement) -> String:
 	return "%s-%d" % [prefix, number]
 
 
-func add(placed: Placement) -> void:
-	_shelve(placed)
+func shelf(kind: Placement.Kind) -> Array:
+	match kind:
+		Placement.Kind.PROP:
+			return props
+		Placement.Kind.PLANT:
+			return plants
+		Placement.Kind.PICKUP:
+			return pickups
+		Placement.Kind.PLACE:
+			return places
+		Placement.Kind.CHECKPOINT:
+			return checkpoints
+	return guards
+
+
+func add(placed: Placement, order := -1) -> void:
+	_shelve(placed, order)
 	_settle(placed, _ground_of(placed))
 	added.emit(placed)
 
 
 func remove(placed: Placement) -> void:
 	_by_id.erase(placed.id)
-	_shelf(placed.kind()).erase(placed)
+	shelf(placed.kind()).erase(placed)
 	_settle(placed, _ground_of(placed))
 	removed.emit(placed)
 
@@ -164,25 +175,11 @@ func plan_rounds() -> void:
 		guard.plan(self)
 
 
-func _shelve(placed: Placement) -> void:
+func _shelve(placed: Placement, order := -1) -> void:
 	assert(not _by_id.has(placed.id), "Two things are both called %s" % placed.id)
 	_by_id[placed.id] = placed
-	_shelf(placed.kind()).append(placed)
-
-
-func _shelf(kind: Placement.Kind) -> Array:
-	match kind:
-		Placement.Kind.PROP:
-			return props
-		Placement.Kind.PLANT:
-			return plants
-		Placement.Kind.PICKUP:
-			return pickups
-		Placement.Kind.PLACE:
-			return places
-		Placement.Kind.CHECKPOINT:
-			return checkpoints
-	return guards
+	var others := shelf(placed.kind())
+	others.insert(others.size() if order < 0 else order, placed)
 
 
 func _settle(placed: Placement, disturbed: Rect2) -> void:

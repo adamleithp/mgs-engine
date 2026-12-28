@@ -206,11 +206,12 @@ func _time_stop(label: String, change: Callable) -> void:
 func _go_to_name(wanted: String) -> bool:
 	if wanted.is_empty():
 		return false
-	for placed: Placement in level.everything():
-		if not placed is Prop and wanted in placed.title().to_lower():
-			selection.pick(placed)
-			camera.frame(placed.at, 35.0)
-			return true
+	for shelf: Array in [level.guards, level.checkpoints, level.places]:
+		for placed: Placement in shelf:
+			if wanted in placed.title().to_lower():
+				selection.pick(placed)
+				camera.frame(placed.at, 35.0)
+				return true
 	return false
 
 

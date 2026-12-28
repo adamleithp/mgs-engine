@@ -22,6 +22,7 @@ var _marks: Array[Mark] = []
 var _hovered: Mark
 var _pointer: Pointer
 var _font: Font
+var _written: Array[Rect2] = []
 
 
 func _init(bench: Workbench, poses: Dictionary[String, RoundPose], pointer: Pointer) -> void:
@@ -54,15 +55,16 @@ func hover(mark: Mark) -> void:
 
 func _draw() -> void:
 	_marks.clear()
-	if show_grid:
-		_draw_squares()
+	_written.clear()
+	for guard in _bench.level.guards:
+		_draw_guard(guard)
+	for checkpoint in _bench.level.checkpoints:
+		_draw_checkpoint(checkpoint)
 	if show_names:
 		_draw_places()
 		_draw_pickups()
-	for checkpoint in _bench.level.checkpoints:
-		_draw_checkpoint(checkpoint)
-	for guard in _bench.level.guards:
-		_draw_guard(guard)
+	if show_grid:
+		_draw_squares()
 	if play_spot.is_finite() and _in_front(play_spot):
 		var at := _project(play_spot + Vector3.UP * CHEST)
 		draw_circle(at, 6.0, Look.INK)
@@ -86,6 +88,16 @@ func _write(at: Vector2, text: String, colour: Color, size_of := Look.SMALL, cen
 	draw_string(_font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of, colour)
 
 
+func _write_if_clear(at: Vector2, text: String, colour: Color, size_of := Look.SMALL, centred := false) -> void:
+	var extent := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of)
+	var box := Rect2(at - Vector2(extent.x * 0.5 if centred else 0.0, extent.y * 0.75), extent)
+	for other in _written:
+		if other.intersects(box):
+			return
+	_written.append(box)
+	_write(at, text, colour, size_of, centred)
+
+
 func _draw_squares() -> void:
 	var level := _bench.level
 	var across := int(level.half_size * 2.0) / GridRef.SQUARE
@@ -102,9 +114,9 @@ func _draw_squares() -> void:
 			var wide := at.distance_to(_project(here + _bench.camera.global_basis.x * GridRef.SQUARE))
 			var text := "%s%d" % [GridRef.column(i), j + 1]
 			if wide > SQUARE_LEGIBLE:
-				_write(at + Vector2(4, 14), text, Color(Look.INK, 0.65))
+				_write_if_clear(at + Vector2(4, 14), text, Color(Look.INK, 0.65))
 			elif wide > 24.0:
-				_write(_project(level.standing_at(corner + Vector2.ONE * 5.0)), text, Color(Look.INK, 0.45), 11, true)
+				_write_if_clear(_project(level.standing_at(corner + Vector2.ONE * 5.0)), text, Color(Look.INK, 0.45), 11, true)
 
 
 func _draw_places() -> void:
@@ -116,7 +128,7 @@ func _draw_places() -> void:
 		var chosen := _is_chosen(place)
 		var colour := Look.STRAW if place.id == Place.GOAL else Look.DIM
 		draw_circle(at, 3.0, colour)
-		_write(at + Vector2(0, -9), place.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
+		_write_if_clear(at + Vector2(0, -9), place.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
 		_marks.append(Mark.of(place, at, 4.0))
 
 
@@ -145,7 +157,7 @@ func _draw_checkpoint(checkpoint: Checkpoint) -> void:
 	_draw_facing(here, checkpoint.yaw, colour, 1.8)
 	_marks.append(Mark.of(checkpoint, foot + Vector2(4, -16), FLAG))
 	if show_names or chosen:
-		_write(top + Vector2(21, 9), checkpoint.name, colour)
+		_write_if_clear(top + Vector2(21, 9), checkpoint.name, colour)
 
 
 func _draw_guard(guard: GuardPost) -> void:
@@ -166,7 +178,7 @@ func _draw_guard(guard: GuardPost) -> void:
 	if _hovered and _hovered.is_body and _hovered.subject == guard:
 		draw_arc(chest, BODY_REACH, 0.0, TAU, 32, Look.INK, 1.5, true)
 	if show_names or chosen:
-		_write(_project(pose.position + Vector3.UP * OVER_HEAD) + Vector2(0, -4), guard.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
+		_write_if_clear(_project(pose.position + Vector3.UP * OVER_HEAD) + Vector2(0, -4), guard.name, Look.INK if chosen else colour, 13 if chosen else Look.SMALL, true)
 
 
 func _draw_far_guard(chest: Vector2, pose: RoundPose, colour: Color) -> void:

@@ -175,6 +175,7 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 
 
 func _on_key(event: InputEventKey) -> bool:
+	_point(_pointer.screen, event.shift_pressed)
 	if event.is_command_or_control_pressed():
 		return _on_command(event)
 	if _on_time_key(event):

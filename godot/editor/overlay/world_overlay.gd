@@ -37,8 +37,7 @@ func _init(bench: Workbench, view: LevelView) -> void:
 	watch = WatchMap.new(bench.level, bench.physics, bench.onlooker)
 	for part: Node3D in [_ground, _frame, _preview, _trail]:
 		add_child(part)
-	for guard in bench.level.guards:
-		_draw_guard(guard)
+	_draw_all_guards()
 	bench.level.added.connect(_on_changed)
 	bench.level.changed.connect(_on_changed)
 	bench.level.removed.connect(_on_removed)
@@ -133,12 +132,14 @@ func _draw_guard(guard: GuardPost) -> void:
 	shown.route.visible = show_routes
 
 
-func _drop_guard(id: String) -> void:
-	var shown := _guards[id]
-	for part: Node3D in [shown.figure, shown.fan, shown.route]:
-		part.queue_free()
-	_guards.erase(id)
-	poses.erase(id)
+func _draw_all_guards() -> void:
+	for shown: Shown in _guards.values():
+		for part: Node3D in [shown.figure, shown.fan, shown.route]:
+			part.queue_free()
+	_guards.clear()
+	poses.clear()
+	for guard in _bench.level.guards:
+		_draw_guard(guard)
 
 
 func _on_changed(placed: Placement) -> void:
@@ -147,7 +148,7 @@ func _on_changed(placed: Placement) -> void:
 		if _guards.has(guard.id):
 			_guards[guard.id].route.trace(_bench.level, guard, GuardColours.of(_bench.level, guard))
 		else:
-			_draw_guard(guard)
+			_draw_all_guards()
 		watch.restart()
 	elif placed is Prop:
 		_retrace()
@@ -156,10 +157,7 @@ func _on_changed(placed: Placement) -> void:
 
 func _on_removed(placed: Placement) -> void:
 	if _guards.has(placed.id):
-		for id: String in _guards.keys():
-			_drop_guard(id)
-		for guard in _bench.level.guards:
-			_draw_guard(guard)
+		_draw_all_guards()
 		watch.restart()
 	elif placed is Prop:
 		_retrace()
