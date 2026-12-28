@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Understory</title>
+<meta name="claude:search" content="Understory is an original third-person stealth game that runs in the browser. You cross a wooded valley to a relay mast, walking, crouching and crawling past guards. A live percentage shows how hidden you are, and you can change camouflage at any moment, throw rocks and bottles to distract guards, sense the ones you have seen, dive out of sight in slow motion when nearly caught, or dress as a sheep. Guards learn from one run to the next. It is drawn in warm late-afternoon light with a minimal overlay.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600&family=Saira+Extra+Condensed:wght@500;600&display=swap">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="hud" hidden>
+  <div id="vignette"></div>
+  <section id="wardrobe" aria-label="Change camouflage and item">
+    <div id="cards"></div>
+    <div id="across">
+      <dl id="parts"></dl>
+      <div id="items"></div>
+    </div>
+  </section>
+  <svg id="notice" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
+  <p id="message" role="status"></p>
+  <div id="goal"><span id="goal-arrow"></span><span id="goal-text"></span></div>
+  <section id="hidden" aria-label="How hidden you are">
+    <div class="figure"><b id="percent">0</b><i>%</i><span id="what">hidden</span></div>
+    <div class="bar"><i id="fill"></i></div>
+    <p id="seen"></p>
+    <button id="worn" type="button" tabindex="-1"><canvas width="44" height="44"></canvas><span><b></b><small></small></span></button>
+    <button id="held" type="button" tabindex="-1"><span><b></b><small></small></span></button>
+  </section>
+  <div id="prompt"></div>
+  <ul id="hints"></ul>
+  <pre id="debug" hidden></pre>
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <div class="pads">
+      <button data-control="disguise" type="button">Sheep</button>
+      <button data-control="sense" type="button">Sense</button>
+      <button data-control="aim" type="button">Throw</button>
+      <button data-control="interact" type="button">Pick up</button>
+      <button data-control="action" type="button">Dive</button>
+      <button data-control="crouch" type="button">Crouch</button>
+      <button data-control="prone" type="button">Crawl</button>
+      <button data-toggle="sprint" type="button">Run</button>
+    </div>
+  </div>
+</div>
+<main id="menu">
+  <div class="sheet">
+    <h1 id="menu-title">Understory</h1>
+    <p id="menu-text">Cross the valley and reach the relay mast without being caught. Stay low, move slowly, wear what the ground is wearing, and throw something when you need them looking elsewhere. If all else fails, be a sheep.</p>
+    <section id="learned" hidden>
+      <h2>What the guards have learned</h2>
+      <ul id="lessons"></ul>
+      <button id="forget" type="button">Wipe what they know</button>
+    </section>
+    <div class="choices"><button id="start" type="button" disabled>Loading</button></div>
+    <dl id="keys"></dl>
+  </div>
+</main>
+<script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>
