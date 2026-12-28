@@ -41,7 +41,7 @@ func _init(level: Level) -> void:
 
 static func grows(placed: Placement) -> bool:
 	var prop := placed as Prop
-	return placed is Plant or (prop != null and prop.look == "tree")
+	return placed is Plant or (prop != null and prop.made_as.role == PropKind.Role.TREE)
 
 
 func put(placed: Placement) -> void:

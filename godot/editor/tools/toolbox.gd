@@ -2,12 +2,12 @@ class_name Toolbox
 
 const NAMES: Array[String] = ["Select", "Guard", "Walk", "Checkpoint", "Area", "Place"]
 const TIPS: Array[String] = [
-	"1",
-	"2: a new guard appears",
-	"3: add stops to the selected guard",
-	"4: somewhere to start playing from",
-	"5: name a place",
-	"6: props, plants and things to throw",
+	"Pick things and drag them",
+	"Click, and a guard appears there at this moment",
+	"Click, and the selected guard walks there next",
+	"Click to make somewhere to start playing from",
+	"Click to name an area",
+	"Place props, plants and things to throw",
 ]
 const SELECT := 0
 

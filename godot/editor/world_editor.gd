@@ -6,6 +6,8 @@ signal play_asked(from: Checkpoint)
 const TIMELINE_HEIGHT := 168.0
 const TURN_BY := PI / 12.0
 
+enum Hand { FREE, TURNING, SLIDING, TOOL }
+
 var bench: Workbench
 
 var _view: LevelView
@@ -19,9 +21,8 @@ var _help := HelpSheet.new()
 var _finder: Finder
 var _trail := RunTrail.new()
 var _panels := Control.new()
-var _turning := false
-var _sliding := false
-var _pressing := false
+var _hand := Hand.FREE
+var _held_by := MOUSE_BUTTON_NONE
 
 
 func _init(level: Level, view: LevelView) -> void:
@@ -63,6 +64,7 @@ func hold(shown: bool) -> void:
 		bench.camera.make_current()
 		_show_growth()
 	else:
+		_hand = Hand.FREE
 		bench.tool.put_down()
 		bench.playhead.playing = false
 		bench.history.save()
@@ -133,40 +135,45 @@ func _on_button(event: InputEventMouseButton) -> void:
 			bench.camera.zoom(-event.factor, _world_pointer())
 		MOUSE_BUTTON_WHEEL_DOWN when event.pressed:
 			bench.camera.zoom(event.factor, _world_pointer())
-		MOUSE_BUTTON_MIDDLE:
-			_sliding = event.pressed
-		MOUSE_BUTTON_RIGHT:
-			_turning = event.pressed and not event.shift_pressed
-			_sliding = event.pressed and event.shift_pressed
-		MOUSE_BUTTON_LEFT:
-			_on_left_button(event)
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT:
+			if event.pressed and _hand == Hand.FREE:
+				_take_hold(event)
+			elif not event.pressed and event.button_index == _held_by:
+				_let_go()
 
 
-func _on_left_button(event: InputEventMouseButton) -> void:
+func _take_hold(event: InputEventMouseButton) -> void:
 	get_viewport().gui_release_focus()
-	if event.pressed and event.alt_pressed:
-		_turning = true
-	elif event.pressed:
-		_pressing = true
+	_held_by = event.button_index
+	if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_RIGHT and event.shift_pressed):
+		_hand = Hand.SLIDING
+	elif event.button_index == MOUSE_BUTTON_RIGHT or event.alt_pressed:
+		_hand = Hand.TURNING
+	else:
+		_hand = Hand.TOOL
 		bench.tool.press(_pointer, _picked(event.position))
 		_show_preview()
-	else:
-		_turning = false
-		if _pressing:
-			_pressing = false
-			bench.tool.release(_pointer)
+
+
+func _let_go() -> void:
+	if _hand == Hand.TOOL:
+		bench.tool.release(_pointer)
+	_hand = Hand.FREE
 
 
 func _on_motion(event: InputEventMouseMotion) -> void:
-	if _turning:
-		bench.camera.turn(event.relative)
-		return
-	if _sliding:
-		bench.camera.drag(event.relative, get_viewport().get_visible_rect().size.y)
-		return
+	if event.button_mask == 0:
+		_let_go()
+	match _hand:
+		Hand.TURNING:
+			bench.camera.turn(event.relative)
+			return
+		Hand.SLIDING:
+			bench.camera.drag(event.relative, get_viewport().get_visible_rect().size.y)
+			return
 	_pointer.shifted = event.shift_pressed
 	_point(event.position)
-	if _pressing:
+	if _hand == Hand.TOOL:
 		bench.tool.drag(_pointer)
 		return
 	_handles.hover(_handles.handle_at(event.position))
@@ -175,42 +182,96 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 
 
 func _bind_keys() -> void:
+	_bind_time_keys()
+	_bind_tool_keys()
+	_bind_edit_keys()
+	_bind_camera_keys()
+	_bind_play_keys()
+	_help.list(_shortcuts.sections)
+
+
+func _bind_time_keys() -> void:
 	const SHIFT := KEY_MASK_SHIFT
 	const SECOND := LevelClock.TICKS_PER_SECOND
-	var command := Shortcuts.command
 	var playhead := bench.playhead
-	_shortcuts.on(KEY_SPACE, playhead.toggle)
-	_shortcuts.on(KEY_LEFT, playhead.nudge.bind(-1), true)
-	_shortcuts.on(KEY_RIGHT, playhead.nudge.bind(1), true)
-	_shortcuts.on(SHIFT | KEY_LEFT, playhead.nudge.bind(-SECOND), true)
-	_shortcuts.on(SHIFT | KEY_RIGHT, playhead.nudge.bind(SECOND), true)
-	_shortcuts.on(KEY_UP, bench.step_to_key.bind(-1), true)
-	_shortcuts.on(KEY_DOWN, bench.step_to_key.bind(1), true)
-	_shortcuts.on(KEY_HOME, playhead.seek.bind(0))
-	_shortcuts.on(KEY_BRACKETLEFT, playhead.change_rate.bind(-1))
-	_shortcuts.on(KEY_BRACKETRIGHT, playhead.change_rate.bind(1))
+	_shortcuts.section("Time")
+	_shortcuts.once("Space", "Run or pause the level", {KEY_SPACE: playhead.toggle})
+	_shortcuts.repeated("Left, Right", "One frame. With Shift, one second", {
+		KEY_LEFT: playhead.nudge.bind(-1),
+		KEY_RIGHT: playhead.nudge.bind(1),
+		SHIFT | KEY_LEFT: playhead.nudge.bind(-SECOND),
+		SHIFT | KEY_RIGHT: playhead.nudge.bind(SECOND),
+	})
+	_shortcuts.repeated("Up, Down", "Last or next moment of the selected guard", {
+		KEY_UP: bench.step_to_key.bind(-1),
+		KEY_DOWN: bench.step_to_key.bind(1),
+	})
+	_shortcuts.once("[  ]", "Slower, faster", {
+		KEY_BRACKETLEFT: playhead.change_rate.bind(-1),
+		KEY_BRACKETRIGHT: playhead.change_rate.bind(1),
+	})
+	_shortcuts.once("Home", "Back to the start", {KEY_HOME: playhead.seek.bind(0)})
+	_shortcuts.explain("Drag the ruler", "Scrub")
+	_shortcuts.explain("Drag a block", "Retime a stop. Its edges change the wait")
+	_shortcuts.explain("Shift while dragging", "Everything after it shifts too")
+	_shortcuts.explain("Scroll, pinch", "Zoom the timeline")
+
+
+func _bind_tool_keys() -> void:
+	_shortcuts.section("Tools")
 	for index in Toolbox.NAMES.size():
-		_shortcuts.on(KEY_1 + index, bench.take_up_tool.bind(index))
-	_shortcuts.on(KEY_0, bench.camera.whole_level)
-	_shortcuts.on(KEY_T, bench.camera.toggle_overhead)
-	_shortcuts.on(KEY_F, bench.look_at_selected)
-	_shortcuts.on(KEY_G, _finder.ask)
-	_shortcuts.on(KEY_H, func() -> void: _help.visible = not _help.visible)
-	_shortcuts.on(KEY_C, _copy_whereabouts)
-	_shortcuts.on(command | KEY_C, _copy_whereabouts)
-	_shortcuts.on(KEY_P, bench.play_from_selected)
-	_shortcuts.on(SHIFT | KEY_P, _play_from_pointer)
-	_shortcuts.on(KEY_R, _turn.bind(TURN_BY), true)
-	_shortcuts.on(SHIFT | KEY_R, _turn.bind(-TURN_BY), true)
-	_shortcuts.on(KEY_K, bench.arrive_now)
-	_shortcuts.on(KEY_L, bench.leave_now)
-	_shortcuts.on(KEY_DELETE, bench.remove_selected)
-	_shortcuts.on(KEY_BACKSPACE, bench.remove_selected)
-	_shortcuts.on(KEY_ESCAPE, _back_out)
-	_shortcuts.on(command | KEY_Z, bench.undo, true)
-	_shortcuts.on(command | SHIFT | KEY_Z, bench.redo, true)
-	_shortcuts.on(command | KEY_D, func() -> void: bench.duplicate_selected(_pointer.ground))
-	_shortcuts.on(command | KEY_S, bench.save)
+		_shortcuts.once(str(index + 1), Toolbox.TIPS[index], {KEY_1 + index: bench.take_up_tool.bind(index)})
+	_shortcuts.once("Esc", "Give up a drag, put the tool down, or select nothing", {KEY_ESCAPE: _back_out})
+
+
+func _bind_edit_keys() -> void:
+	const SHIFT := KEY_MASK_SHIFT
+	var command := Shortcuts.command
+	var named := Shortcuts.command_name
+	_shortcuts.section("Change things")
+	_shortcuts.explain("Drag a guard", "Say where they are at this moment")
+	_shortcuts.once("K, L", "Selected stop: arrive now, leave now", {KEY_K: bench.arrive_now, KEY_L: bench.leave_now})
+	_shortcuts.repeated("R, Shift R", "Turn left, right", {
+		KEY_R: _turn.bind(TURN_BY),
+		SHIFT | KEY_R: _turn.bind(-TURN_BY),
+	})
+	_shortcuts.once("Delete", "Remove the stop, or whatever is selected", {
+		KEY_DELETE: bench.remove_selected,
+		KEY_BACKSPACE: bench.remove_selected,
+	})
+	_shortcuts.once(named + " D", "Duplicate under the pointer", {
+		command | KEY_D: func() -> void: bench.duplicate_selected(_pointer.ground),
+	})
+	_shortcuts.repeated("%s Z, Shift %s Z" % [named, named], "Undo, redo", {
+		command | KEY_Z: bench.undo,
+		command | SHIFT | KEY_Z: bench.redo,
+	})
+	_shortcuts.once(named + " S", "Save now. Everything also saves itself", {command | KEY_S: bench.save})
+
+
+func _bind_camera_keys() -> void:
+	_shortcuts.section("Camera")
+	_shortcuts.explain("W A S D", "Move. Shift for faster")
+	_shortcuts.explain("Q, E", "Turn")
+	_shortcuts.explain("Right drag, %s drag" % ("Option" if OS.has_feature("macos") else "Alt"), "Look around")
+	_shortcuts.explain("Two fingers, middle drag", "Slide")
+	_shortcuts.explain("Scroll, pinch", "Zoom to the pointer")
+	_shortcuts.once("F", "Go to what is selected", {KEY_F: bench.look_at_selected})
+	_shortcuts.once("T", "Top view", {KEY_T: bench.camera.toggle_overhead})
+	_shortcuts.once("0", "The whole level", {KEY_0: bench.camera.whole_level})
+
+
+func _bind_play_keys() -> void:
+	_shortcuts.section("Play and talk")
+	_shortcuts.once("P", "Play from the selected checkpoint", {KEY_P: bench.play_from_selected})
+	_shortcuts.once("Shift P", "Play from the pointer, at this moment", {KEY_MASK_SHIFT | KEY_P: _play_from_pointer})
+	_shortcuts.explain("Esc or F1 in play", "Back here, with your trail drawn")
+	_shortcuts.once("C", "Copy where the pointer is, to paste to Claude", {
+		KEY_C: _copy_whereabouts,
+		Shortcuts.command | KEY_C: _copy_whereabouts,
+	})
+	_shortcuts.once("G", "Go to a place, time or name", {KEY_G: _finder.ask})
+	_shortcuts.once("H", "This sheet", {KEY_H: func() -> void: _help.visible = not _help.visible})
 
 
 func _turn(by: float) -> void:
@@ -223,6 +284,8 @@ func _turn(by: float) -> void:
 func _back_out() -> void:
 	if _help.visible:
 		_help.hide()
+	elif bench.history.abandon_open():
+		return
 	elif bench.tool is SelectTool:
 		bench.selection.clear()
 	else:

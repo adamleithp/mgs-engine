@@ -9,7 +9,13 @@ var name: String
 var stops: Array[Stop] = []
 var ending := Ending.STAY
 var back_at: int
-var round: Round
+var round: Round:
+	get:
+		if not round:
+			round = Round.new(_level, self)
+		return round
+
+var _level: Level
 
 
 func kind() -> Kind:
@@ -43,4 +49,5 @@ func write() -> Dictionary:
 
 
 func plan(level: Level) -> void:
-	round = Round.new(level, self)
+	_level = level
+	round = null

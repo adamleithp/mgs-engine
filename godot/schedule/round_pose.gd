@@ -8,7 +8,7 @@ var position := Vector3.ZERO
 var facing := 0.0
 var look := 0.0
 var speed := 0.0
-var travelled := 0.0
+var strides := 0.0
 var stop := WALKING
 var lap := 0
 

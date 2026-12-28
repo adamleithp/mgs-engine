@@ -33,7 +33,7 @@ func reset() -> void:
 	since_bleat = LONG_AGO
 
 
-func handle(command: Command, hands: Command.Hands, dt: float) -> void:
+func restrict(command: Command, hands: Command.Hands, dt: float) -> void:
 	time += dt
 	since_bleat += dt
 	if not worn:

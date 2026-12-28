@@ -48,7 +48,7 @@ func repaint(area: Rect2) -> void:
 	var region := _region(area)
 	_density.blit_rect(_open, region, region.position)
 	for prop in level.props:
-		if prop.look != "tree" and area.grow(prop.reach()).has_point(prop.at):
+		if prop.made_as.role != PropKind.Role.TREE and area.grow(prop.reach()).has_point(prop.at):
 			_clear_under(prop)
 	if density:
 		density.update(_density)

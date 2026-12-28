@@ -1,8 +1,6 @@
 class_name Pickup
 extends Placement
 
-const ITEMS: Array[String] = ["rock", "brick", "bottle", "tin"]
-
 var item: String
 
 

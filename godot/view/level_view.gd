@@ -3,6 +3,7 @@ extends Node3D
 
 const SKY := preload("res://view/shaders/sky.gdshader")
 const HAZE := Color("c9b99a")
+const PARTINGS: Array[StringName] = [&"parting_0", &"parting_1", &"parting_2", &"parting_3", &"parting_4", &"parting_5"]
 
 var ground: GroundTextures
 var environment: Environment
@@ -35,8 +36,12 @@ func look_from(eye: Vector3) -> void:
 		field.look_from(eye)
 
 
-func part(body: int, feet: Vector3, radius: float) -> void:
-	RenderingServer.global_shader_parameter_set("parting_%d" % body, Vector4(feet.x, feet.y, feet.z, radius))
+func part(player: Vector4, others: Array[Vector4]) -> void:
+	RenderingServer.global_shader_parameter_set(PARTINGS[0], player)
+	if others.size() >= PARTINGS.size():
+		others.sort_custom(func(a: Vector4, b: Vector4) -> bool: return _apart(a, player) < _apart(b, player))
+	for i in range(1, PARTINGS.size()):
+		RenderingServer.global_shader_parameter_set(PARTINGS[i], others[i - 1] if i <= others.size() else Vector4.ZERO)
 
 
 func show_grass(shown: bool) -> void:
@@ -88,6 +93,10 @@ func _draw_prop(prop: Prop) -> void:
 		add_child(view)
 	_props[prop.id].mesh = PropMeshes.of(prop)
 	_props[prop.id].transform = prop.placed(_level)
+
+
+static func _apart(a: Vector4, b: Vector4) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length_squared()
 
 
 func _sow() -> void:

@@ -77,8 +77,9 @@ func _on_picked(index: int) -> void:
 	var placed := _bench.level.find(id)
 	if not placed:
 		return
+	get_viewport().gui_release_focus()
 	_bench.selection.pick(placed)
-	_bench.camera.frame(placed.at, 35.0)
+	_bench.camera.frame(placed.at, Workbench.CLOSE_LOOK)
 	var checkpoint := placed as Checkpoint
 	if checkpoint:
 		_bench.playhead.seek(checkpoint.tick)

@@ -5,6 +5,8 @@ func _init() -> void:
 	var wanted := OS.get_cmdline_user_args()
 	var ran := 0
 	var failed := 0
+	var errors := ErrorLog.new()
+	OS.add_logger(errors)
 	for file in DirAccess.get_files_at("res://tests"):
 		if not file.ends_with("_test.gd") or (not wanted.is_empty() and not wanted.has(file.trim_suffix("_test.gd"))):
 			continue
@@ -18,6 +20,7 @@ func _init() -> void:
 				continue
 			var case: TestCase = script.new()
 			case.call(title)
+			case.failures.append_array(errors.take())
 			ran += 1
 			if case.failures.is_empty():
 				continue

@@ -129,7 +129,7 @@ func test_a_guard_catches_up_with_a_moving_round() -> void:
 	var sim := play(Field.new().overgrown().with(walker))
 	sim.camouflage.wear(Uniforms.Id.STRAWGRASS)
 	hold(sim, pressing(Command.Press.PRONE), 2.0)
-	sim.guards[0].hear(Disturbance.new(Vector3(0, 0, 28), 40.0, Disturbance.Source.OBJECT))
+	sim.guards[0].hear(Disturbance.new(Vector3(0, 0, 28), 40.0))
 	hold(sim, go(), 40.0)
 	same(sim.guards[0].state, Guard.State.PATROL, "back on the round")
 	var pose := RoundPose.new()

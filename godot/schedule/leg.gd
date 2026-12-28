@@ -24,13 +24,14 @@ var last_heading: float:
 		return heading_at(length)
 
 var _reach := PackedFloat32Array([0.0])
+var _rests_before: bool
+var _rests_after: bool
 var _ramp_in := 0.0
 var _ramp_out := 0.0
 
 
 func _init(nav: NavMap, from: Stop, to: Stop, arrives: int, rests_after: bool) -> void:
 	starts = from.leaves
-	ticks = maxi(1, arrives - starts)
 	points = nav.path(from.at, to.at)
 	reachable = not points.is_empty()
 	if not reachable:
@@ -38,16 +39,16 @@ func _init(nav: NavMap, from: Stop, to: Stop, arrives: int, rests_after: bool) -
 	for i in range(1, points.size()):
 		length += points[i].distance_to(points[i - 1])
 		_reach.append(length)
-	_ramp_in = minf(RAMP, ticks * 0.5) if from.holds > 0 else 0.0
-	_ramp_out = minf(RAMP, ticks * 0.5) if rests_after else 0.0
+	_rests_before = from.holds > 0
+	_rests_after = rests_after
+	_spread_over(arrives - starts)
 
 
-static func ticks_for(distance: float, speed: float, ramps: int) -> int:
-	return maxi(1, ceili(distance / speed * LevelClock.TICKS_PER_SECOND + ramps * RAMP * 0.5))
-
-
-func ramps() -> int:
-	return int(_ramp_in > 0.0) + int(_ramp_out > 0.0)
+static func paced(nav: NavMap, from: Stop, to: Stop, speed: float) -> Leg:
+	var leg := Leg.new(nav, from, to, from.leaves, to.holds > 0)
+	var ramps := int(leg._rests_before) + int(leg._rests_after)
+	leg._spread_over(ceili(leg.length / speed * LevelClock.TICKS_PER_SECOND + ramps * RAMP * 0.5))
+	return leg
 
 
 func travelled(elapsed: float) -> float:
@@ -77,7 +78,17 @@ func point_at(distance: float) -> Vector2:
 	return points[next - 1].lerp(points[next], clampf((distance - _reach[next - 1]) / maxf(span, 0.0001), 0.0, 1.0))
 
 
+func strides_at(distance: float) -> float:
+	return distance / Stance.stride_length(0.0, pace)
+
+
 func heading_at(distance: float) -> float:
 	var behind := point_at(maxf(0.0, distance - CORNER))
 	var ahead := point_at(minf(length, distance + CORNER))
 	return Heading.between(behind, ahead)
+
+
+func _spread_over(wanted: int) -> void:
+	ticks = maxi(1, wanted)
+	_ramp_in = minf(RAMP, ticks * 0.5) if _rests_before else 0.0
+	_ramp_out = minf(RAMP, ticks * 0.5) if _rests_after else 0.0

@@ -17,6 +17,7 @@ var _level: Level
 var _physics: PhysicsWorld
 var _onlooker: Onlooker
 var _shown := Vector4.INF
+var _stale := true
 
 
 func _init(ground: GroundTextures, physics: PhysicsWorld, onlooker: Onlooker, colour: Color) -> void:
@@ -36,7 +37,6 @@ func _init(ground: GroundTextures, physics: PhysicsWorld, onlooker: Onlooker, co
 	_paint.set_shader_parameter("seen", _texture)
 	_paint.set_shader_parameter("periphery", GuardTuning.PERIPHERY)
 	_paint.set_shader_parameter("focus", GuardTuning.FOCUS)
-	_paint.set_shader_parameter("side_reach", GuardTuning.PERIPHERAL_SIGHT)
 	material_override = _paint
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3.ONE * -1000.0, Vector3.ONE * 2000.0)
@@ -51,33 +51,36 @@ func look_from(pose: RoundPose, strength: float) -> void:
 	if looking.is_equal_approx(_shown):
 		return
 	_shown = looking
+	_stale = true
 	_paint.set_shader_parameter("watcher", pose.position)
 	_paint.set_shader_parameter("heading", pose.heading)
 	_paint.set_shader_parameter("reach", _onlooker.reach)
-	_survey(pose.position + Vector3.UP * GuardTuning.EYE, pose.heading)
+	_paint.set_shader_parameter("side_reach", Sight.furthest(_onlooker.reach, GuardTuning.PERIPHERY) / _onlooker.reach)
 
 
 func forget() -> void:
 	_shown = Vector4.INF
 
 
-func _survey(eye: Vector3, heading: float) -> void:
+func survey() -> bool:
+	if not _stale or not visible:
+		return false
+	_stale = false
+	var eye := Vector3(_shown.x, _shown.y + GuardTuning.EYE, _shown.z)
+	var heading := _shown.w
 	var reach := _onlooker.reach
-	var height := _onlooker.height
+	var heights := _onlooker.heights
 	for column in ANGLES:
 		var off := ((column + 0.5) / ANGLES * 2.0 - 1.0) * GuardTuning.PERIPHERY
 		var way := Heading.along(heading + off)
-		var limit := GuardTuning.PERIPHERAL_SIGHT if absf(off) > GuardTuning.FOCUS else 1.0
+		var limit := Sight.furthest(reach, absf(off)) + reach / RINGS
 		for ring in RINGS:
-			var share := (ring + 0.5) / RINGS
-			var clear := false
-			if share <= limit + 1.0 / RINGS:
-				var x := eye.x + way.x * share * reach
-				var z := eye.z + way.y * share * reach
-				clear = not _physics.blocked(eye, Vector3(x, _level.stand_height(x, z) + height, z))
+			var away := (ring + 0.5) / RINGS * reach
+			var clear := away <= limit and Sight.glimpses(eye, _level.standing_at(Vector2(eye.x, eye.z) + way * away), heights, _physics)
 			_seen[ring * ANGLES + column] = 255 if clear else 0
 	_image.set_data(ANGLES, RINGS, false, Image.FORMAT_R8, _seen)
 	_texture.update(_image)
+	return true
 
 
 static func _fan() -> ArrayMesh:

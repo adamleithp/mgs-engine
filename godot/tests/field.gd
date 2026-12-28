@@ -64,6 +64,7 @@ func open() -> Level:
 	terrain.cover_cells = COVER_CELLS
 	terrain.covers = _covers
 	level = Level.new()
+	level.length = LevelClock.TICKS_PER_MINUTE
 	level.sun = Vector3(0.6, 0.8, 0.0)
 	level.open(terrain, _contents)
 	return level

@@ -32,13 +32,18 @@ func _init(level: Level) -> void:
 	refresh(Rect2(-_half, -_half, _half * 2.0, _half * 2.0))
 
 
-func refresh(area: Rect2) -> void:
+func refresh(area: Rect2) -> bool:
+	var differs := false
 	var least := _cell_of(area.position)
 	var most := _cell_of(area.end)
 	for j in range(least.y, most.y + 1):
 		for i in range(least.x, most.x + 1):
 			var cell := Vector2i(i, j)
-			_grid.set_point_solid(cell, not _is_open(_grid.get_point_position(cell)))
+			var solid := not _is_open(_grid.get_point_position(cell))
+			if solid != _grid.is_point_solid(cell):
+				_grid.set_point_solid(cell, solid)
+				differs = true
+	return differs
 
 
 func walkable(x: float, z: float) -> bool:
@@ -89,11 +94,11 @@ func _is_open(at: Vector2) -> bool:
 	var on_floor := false
 	for placed in _level.props_around(at.x, at.y):
 		var prop := placed as Prop
-		if not prop.covers(at.x, at.y, APRON if prop.made_as.is_floor else CLEARANCE):
+		if not prop.covers(at.x, at.y, APRON if prop.made_as.role == PropKind.Role.FLOOR else CLEARANCE):
 			continue
 		var base := _level.height(prop.x, prop.z)
 		var top := base + prop.top
-		if prop.made_as.is_floor:
+		if prop.made_as.role == PropKind.Role.FLOOR:
 			var inside := prop.covers(at.x, at.y, 0.0)
 			on_floor = on_floor or inside
 			if not inside and absf(top - ground) > EDGE_DROP:

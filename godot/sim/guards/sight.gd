@@ -15,12 +15,24 @@ static func attention(off_centre: float) -> float:
 	return GuardTuning.PERIPHERAL_SIGHT if off_centre > GuardTuning.FOCUS else 1.0
 
 
+static func furthest(reaches: float, off_centre: float) -> float:
+	return maxf(reaches * attention(off_centre), GuardTuning.TOUCH_SIGHT)
+
+
+static func glimpses(eye: Vector3, feet: Vector3, heights: Vector3, physics: PhysicsWorld) -> bool:
+	return (
+		not physics.blocked(eye, feet + Vector3.UP * heights.x)
+		or not physics.blocked(eye, feet + Vector3.UP * heights.y)
+		or not physics.blocked(eye, feet + Vector3.UP * heights.z)
+	)
+
+
 static func perceive(from: Vector3, heading: float, keen: bool, target: Target, physics: PhysicsWorld) -> float:
 	var away := Flat.distance(from, target.position)
 	if away > GuardTuning.FURTHEST_SIGHT:
 		return 0.0
 	var off := absf(angle_difference(heading, Flat.yaw_of(target.position - from)))
-	var range_here := maxf(reach(target.hidden, keen) * attention(off), GuardTuning.TOUCH_SIGHT)
+	var range_here := furthest(reach(target.hidden, keen), off)
 	if away > range_here:
 		return 0.0
 	var eye := from + Vector3.UP * GuardTuning.EYE

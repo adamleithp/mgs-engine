@@ -61,7 +61,7 @@ func of_round(pose: RoundPose) -> Posture:
 	position = pose.position
 	facing = pose.facing
 	velocity = Flat.heading(pose.facing) * pose.speed
-	gait = fposmod(pose.travelled / Stance.stride_length(0.0, pose.speed), 1.0)
+	gait = fposmod(pose.strides, 1.0)
 	look_yaw = pose.look
 	return self
 

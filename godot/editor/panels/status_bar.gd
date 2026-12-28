@@ -40,6 +40,7 @@ func _init(bench: Workbench) -> void:
 	bench.told.connect(_on_told)
 	bench.playhead.moved.connect(_show_time)
 	bench.history.changed.connect(_show_saved)
+	bench.history.saved.connect(_show_saved)
 	_show_time()
 	_show_saved()
 

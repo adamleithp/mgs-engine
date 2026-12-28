@@ -15,6 +15,16 @@ var slow := false
 var pressed := 0
 
 
+func copy(other: Command) -> void:
+	move = other.move
+	yaw = other.yaw
+	pitch = other.pitch
+	aim = other.aim
+	sprint = other.sprint
+	slow = other.slow
+	pressed = other.pressed
+
+
 func pressing(press: Press) -> bool:
 	return pressed & press != 0
 

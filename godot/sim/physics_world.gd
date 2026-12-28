@@ -17,6 +17,10 @@ const GROUND_SNAP := 0.35
 const GROUND_TOUCH := 0.03
 const SHADE_REACH := 60.0
 const CLEARANCE_LIFT := 0.12
+const CONTACT_MARGIN := 0.02
+const LANDS_FROM := 0.5
+const LANDING_ROOM := 0.1
+const OVER_EVERYTHING := 50.0
 
 var moved := Vector3.ZERO
 var grounded := false
@@ -27,8 +31,7 @@ var space: RID
 
 var _direct: PhysicsDirectSpaceState3D
 var _surfaces: Dictionary[RID, int] = {}
-var _owned: Array[RID] = []
-var _shapes: Array[Shape3D] = []
+var _shapes: Dictionary[RID, Shape3D] = {}
 var _ray := PhysicsRayQueryParameters3D.new()
 var _ray_result := PhysicsIntersectRayResult3D.new()
 var _shape := PhysicsShapeQueryParameters3D.new()
@@ -51,7 +54,7 @@ func _init() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_PREDELETE:
 		return
-	for body in _owned:
+	for body in _shapes:
 		PhysicsServer3D.free_rid(body)
 	PhysicsServer3D.free_rid(space)
 
@@ -94,9 +97,9 @@ func set_present(actor: RID, present: bool) -> void:
 
 
 func remove(body: RID) -> void:
-	_owned.erase(body)
-	_surfaces.erase(body)
 	PhysicsServer3D.free_rid(body)
+	_shapes.erase(body)
+	_surfaces.erase(body)
 
 
 func move(body: RID, centre: Vector3, delta: Vector3, snap: bool) -> void:
@@ -173,6 +176,11 @@ func ground(at: Vector3, reach := 60.0) -> RayHit:
 	return ray(at, Vector3.DOWN, reach)
 
 
+func landing(standing: Vector3) -> RayHit:
+	var from := standing + Vector3.UP * LANDS_FROM
+	return ground(from if sphere_clear(from, LANDING_ROOM) else standing + Vector3.UP * OVER_EVERYTHING)
+
+
 func sphere_clear(at: Vector3, radius: float) -> bool:
 	_ball.radius = radius
 	return _clear(_ball, at)
@@ -199,11 +207,18 @@ func sweep_sphere(from: Vector3, radius: float, motion: Vector3, mask := SOLID) 
 		return false
 	_shape.transform.origin = from + motion * _cast_result.unsafe_fraction
 	_shape.motion = Vector3.ZERO
-	if not _direct.get_rest_info_into(_shape, _rest_result):
-		return false
 	sweep_fraction = _cast_result.safe_fraction
-	sweep_normal = _rest_result.normal
+	sweep_normal = _rest_result.normal if _touches() else -motion.normalized()
 	return true
+
+
+func _touches() -> bool:
+	if _direct.get_rest_info_into(_shape, _rest_result):
+		return true
+	_shape.margin = CONTACT_MARGIN
+	var found := _direct.get_rest_info_into(_shape, _rest_result)
+	_shape.margin = 0.0
+	return found
 
 
 func _aim(shape: Shape3D, at: Vector3, mask: int) -> void:
@@ -221,8 +236,7 @@ func _add_static(shape: Shape3D, at: Transform3D, surface: int, layer: int) -> R
 	PhysicsServer3D.body_set_collision_layer(body, layer)
 	PhysicsServer3D.body_set_collision_mask(body, 0)
 	PhysicsServer3D.body_set_space(body, space)
-	_owned.append(body)
-	_shapes.append(shape)
+	_shapes[body] = shape
 	_surfaces[body] = surface
 	return body
 

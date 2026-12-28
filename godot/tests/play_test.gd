@@ -45,3 +45,18 @@ func test_movement_between_ticks_is_smooth_and_jumps_are_not() -> void:
 	near(trail.position.x, 20.0, 1e-4, "never glides across the map")
 
 
+
+
+func test_what_is_placed_under_a_roof_stays_under_it() -> void:
+	var start := Checkpoint.new()
+	start.move_to(Vector2(0.5, 0.0))
+	var level := Field.new().with(Prop.new_of("awning", Vector2.ZERO)).with(Pickup.new_of("rock", Vector2(0.0, 0.5))).open()
+	var sim := Sim.new(level, start)
+	near(sim.player.position.y, 0.0, 0.05, "the player")
+	near(sim.throwing.lying[0].position.y, FlyingItem.RADIUS, 0.05, "the rock")
+
+
+func test_what_is_placed_on_something_solid_lies_on_top() -> void:
+	var crate := Prop.new_of("crate", Vector2.ZERO)
+	var sim := Sim.new(Field.new().with(crate).with(Pickup.new_of("rock", Vector2.ZERO)).open(), Checkpoint.new())
+	near(sim.throwing.lying[0].position.y, crate.top + FlyingItem.RADIUS, 0.05, "the rock")

@@ -21,7 +21,8 @@ var _grip := Grip.NONE
 var _guard: GuardPost
 var _stop := 0
 var _grabbed := 0
-var _held: Dictionary
+var _held_by := MOUSE_BUTTON_NONE
+var _edit: LevelEdit
 var _font: Font
 var _hover := Vector2.INF
 
@@ -37,6 +38,7 @@ func _init(bench: Workbench) -> void:
 	bench.history.changed.connect(queue_redraw)
 	bench.level.changed.connect(_on_level_changed)
 	mouse_exited.connect(_on_left)
+	hidden.connect(_let_go)
 
 
 func _ready() -> void:
@@ -70,20 +72,30 @@ func _fit() -> void:
 
 
 func _on_button(event: InputEventMouseButton) -> void:
-	if event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				_wheel(event, -1.0)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_wheel(event, 1.0)
-			MOUSE_BUTTON_LEFT:
-				_grab(event)
-			MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT:
-				_grip = Grip.PAN
-	elif _grip != Grip.NONE and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT]:
-		if _grip != Grip.SCRUB and _grip != Grip.PAN:
-			_bench.history.finish()
-		_grip = Grip.NONE
+	if not event.pressed:
+		if event.button_index == _held_by:
+			_let_go()
+		return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			_wheel(event, -1.0)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			_wheel(event, 1.0)
+		MOUSE_BUTTON_LEFT when _grip == Grip.NONE:
+			get_viewport().gui_release_focus()
+			_held_by = event.button_index
+			_grab(event)
+		MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT when _grip == Grip.NONE:
+			_held_by = event.button_index
+			_grip = Grip.PAN
+
+
+func _let_go() -> void:
+	if _edit:
+		_bench.history.keep(_edit)
+	_edit = null
+	_grip = Grip.NONE
+	_held_by = MOUSE_BUTTON_NONE
 
 
 func _wheel(event: InputEventMouseButton, way: float) -> void:
@@ -110,14 +122,15 @@ func _grab(event: InputEventMouseButton) -> void:
 	_bench.selection.pick(_guard, _stop)
 	if event.double_click:
 		_bench.playhead.seek(_guard.stops[_stop].arrives)
-		_bench.camera.frame(_guard.stops[_stop].at, 35.0)
+		_bench.camera.frame(_guard.stops[_stop].at, Workbench.CLOSE_LOOK)
 		_grip = Grip.NONE
 		return
-	_held = _guard.write()
-	_bench.history.begin("Retime %s" % _guard.id)
+	_edit = _bench.history.begin("Retime %s" % _guard.id)
 
 
 func _on_motion(event: InputEventMouseMotion) -> void:
+	if event.button_mask == 0:
+		_let_go()
 	match _grip:
 		Grip.NONE:
 			mouse_default_cursor_shape = _cursor_at(event.position)
@@ -126,12 +139,10 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 		Grip.PAN:
 			_scroll(-event.relative.x, -event.relative.y)
 		_:
-			_retime(_scale.tick_at(event.position.x) - _grabbed, event.shift_pressed)
+			_edit.reschedule(_guard, _retime.bind(_scale.tick_at(event.position.x) - _grabbed, event.shift_pressed))
 
 
-func _retime(shift: int, ripple: bool) -> void:
-	var twin := GuardPost.new()
-	twin.read(_held)
+func _retime(twin: GuardPost, shift: int, ripple: bool) -> void:
 	var stop := twin.stops[_stop]
 	match _grip:
 		Grip.MOVE:
@@ -142,7 +153,6 @@ func _retime(shift: int, ripple: bool) -> void:
 			Timetable.leave(twin, _stop, stop.leaves + shift, ripple)
 		Grip.RETURN:
 			Timetable.return_at(twin, twin.back_at + shift)
-	_bench.history.rewrite(_guard, twin.write())
 
 
 func _scrub(x: float) -> void:

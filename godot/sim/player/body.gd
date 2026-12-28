@@ -44,8 +44,9 @@ func height() -> float:
 
 
 func put_at(x: float, z: float, yaw: float) -> void:
-	var under := physics.ground(Vector3(x, 50.0, z))
-	position = under.point if under else Vector3(x, 0.0, z)
+	var at := _level.standing_at(Vector2(x, z))
+	var under := physics.landing(at)
+	position = under.point if under else at
 	velocity = Vector3.ZERO
 	facing = yaw
 	stance = Stance.Kind.STAND

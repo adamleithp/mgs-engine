@@ -36,9 +36,6 @@ var half_size: float:
 var spawn: Checkpoint:
 	get:
 		return find(Checkpoint.START) as Checkpoint
-var carrying: Dictionary[String, int]:
-	get:
-		return spawn.carrying
 var goal: Vector2:
 	get:
 		return (find(Place.GOAL) as Place).at
@@ -47,8 +44,8 @@ var goal_radius: float:
 		return (find(Place.GOAL) as Place).radius
 
 var _by_id: Dictionary[String, Placement] = {}
-var _props_near: SpatialHash
-var _plants_near: SpatialHash
+var _props_near := SpatialHash.new(PROP_CELL)
+var _plants_near := SpatialHash.new(PLANT_CELL)
 var _floors: Array[Prop] = []
 
 
@@ -56,10 +53,9 @@ func open(shape: TerrainMap, contents: Array[Placement]) -> void:
 	terrain = shape
 	for placed in contents:
 		_shelve(placed)
-	_index_props()
-	_index_plants()
+		_index(placed)
 	nav = NavMap.new(self)
-	plan_rounds()
+	_plan_rounds()
 
 
 func height(x: float, z: float) -> float:
@@ -97,7 +93,7 @@ func foliage(x: float, z: float) -> float:
 func canopies() -> Array[Canopy]:
 	var all: Array[Canopy] = []
 	for prop in props:
-		if prop.look == "tree":
+		if prop.made_as.role == PropKind.Role.TREE:
 			all.append(Canopy.over(prop, height(prop.x, prop.z)))
 	return all
 
@@ -152,6 +148,7 @@ func shelf(kind: Placement.Kind) -> Array:
 
 func add(placed: Placement, order := -1) -> void:
 	_shelve(placed, order)
+	_index(placed)
 	_settle(placed, _ground_of(placed))
 	added.emit(placed)
 
@@ -159,6 +156,7 @@ func add(placed: Placement, order := -1) -> void:
 func remove(placed: Placement) -> void:
 	_by_id.erase(placed.id)
 	shelf(placed.kind()).erase(placed)
+	_forget(placed)
 	_settle(placed, _ground_of(placed))
 	removed.emit(placed)
 
@@ -166,13 +164,9 @@ func remove(placed: Placement) -> void:
 func rewrite(placed: Placement, written: Dictionary) -> void:
 	var before := _ground_of(placed)
 	placed.read(written)
+	_index(placed)
 	_settle(placed, before.merge(_ground_of(placed)))
 	changed.emit(placed)
-
-
-func plan_rounds() -> void:
-	for guard in guards:
-		guard.plan(self)
 
 
 func _shelve(placed: Placement, order := -1) -> void:
@@ -182,14 +176,16 @@ func _shelve(placed: Placement, order := -1) -> void:
 	others.insert(others.size() if order < 0 else order, placed)
 
 
+func _plan_rounds() -> void:
+	for guard in guards:
+		guard.plan(self)
+
+
 func _settle(placed: Placement, disturbed: Rect2) -> void:
 	match placed.kind():
 		Placement.Kind.PROP:
-			_index_props()
-			nav.refresh(disturbed.grow(NAV_MARGIN))
-			plan_rounds()
-		Placement.Kind.PLANT:
-			_index_plants()
+			if nav.refresh(disturbed.grow(NAV_MARGIN)) or (placed as Prop).made_as.role == PropKind.Role.FLOOR:
+				_plan_rounds()
 		Placement.Kind.GUARD:
 			(placed as GuardPost).plan(self)
 
@@ -199,19 +195,22 @@ func _ground_of(placed: Placement) -> Rect2:
 	return Rect2(placed.at, Vector2.ZERO).grow(prop.reach() if prop else 0.0)
 
 
-func _index_props() -> void:
-	_props_near = SpatialHash.new(PROP_CELL)
-	_floors.clear()
-	for prop in props:
-		_props_near.add(prop, prop.reach() + NavMap.APRON)
-		if prop.made_as.is_floor:
+func _index(placed: Placement) -> void:
+	var prop := placed as Prop
+	var plant := placed as Plant
+	if plant:
+		_plants_near.put(plant, plant.reach)
+	elif prop:
+		_props_near.put(prop, prop.reach() + NavMap.APRON)
+		if prop.made_as.role == PropKind.Role.FLOOR and not _floors.has(prop):
 			_floors.append(prop)
 
 
-func _index_plants() -> void:
-	_plants_near = SpatialHash.new(PLANT_CELL)
-	for plant in plants:
-		_plants_near.add(plant, plant.reach)
+func _forget(placed: Placement) -> void:
+	_plants_near.take(placed)
+	_props_near.take(placed)
+	if placed is Prop:
+		_floors.erase(placed)
 
 
 func _prefix(placed: Placement) -> String:

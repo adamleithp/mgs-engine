@@ -43,6 +43,6 @@ static func _every_maker() -> Dictionary[String, Callable]:
 		all[look] = func(at: Vector2) -> Placement: return Prop.new_of(look, at)
 	for species: String in Plant.REACH:
 		all[species] = func(at: Vector2) -> Placement: return Plant.new_of(species, at)
-	for item in Pickup.ITEMS:
-		all["%s to throw" % item] = func(at: Vector2) -> Placement: return Pickup.new_of(item, at)
+	for kind: Items.Kind in Items.Kind.values():
+		all["%s to throw" % Items.key(kind)] = func(at: Vector2) -> Placement: return Pickup.new_of(Items.key(kind), at)
 	return all

@@ -80,3 +80,24 @@ func test_walks_go_round_what_stands_in_the_way() -> void:
 		if level.props[0].covers(_pose.position.x, _pose.position.z, 0.0):
 			failures.append("walks through the container at %d" % tick)
 			return
+
+
+func test_feet_keep_step_through_every_tick() -> void:
+	var guard := _patrol()
+	var most := Timetable.STROLL * 1.05 * LevelClock.TICK / Stance.stride_length(0.0, Timetable.STROLL)
+	for tick in range(120, 120 + guard.round.lap_ticks * 2):
+		guard.round.sample(tick, _pose)
+		guard.round.sample(tick + 1, _ahead)
+		var gone := _ahead.strides - _pose.strides
+		if gone < -0.00001 or gone > most:
+			failures.append("tick %d takes %.4f strides" % [tick, gone])
+			return
+
+
+func test_a_walk_takes_as_long_as_the_editor_promised() -> void:
+	var guard := _patrol(GuardPost.Ending.STAY)
+	var level := Field.new().open()
+	var promised := Timetable.next_leg(level.nav, guard, Vector2(-9.0, 3.0), Timetable.BRISK)
+	Timetable.append_stop(level.nav, guard, Vector2(-9.0, 3.0), Timetable.BRISK)
+	same(guard.stops[-1].arrives, promised.ends, "arrival")
+	near(promised.pace, Timetable.BRISK, 0.05, "pace")

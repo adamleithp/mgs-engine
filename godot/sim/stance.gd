@@ -2,8 +2,6 @@ class_name Stance
 
 enum Kind { STAND, CROUCH, PRONE }
 
-const NAMES: Array[StringName] = [&"stand", &"crouch", &"prone"]
-
 
 static func by_lowness(lowness: float, values: Vector3) -> float:
 	if lowness <= 1.0:
