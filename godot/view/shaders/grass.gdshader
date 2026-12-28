@@ -2,10 +2,9 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords;
 
 #include "wind.gdshaderinc"
+#include "ground.gdshaderinc"
 
-uniform sampler2D heights : filter_nearest;
 uniform sampler2D density : filter_linear;
-uniform float half_size;
 uniform float spacing = 0.4;
 uniform float reach = 60.0;
 uniform float stiffness = 0.07;
@@ -18,21 +17,6 @@ float scatter(vec2 p, float salt) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031 + salt * 0.137);
 	q += dot(q, q.yzx + 33.33);
 	return fract((q.x + q.y) * q.z);
-}
-
-float ground(vec2 p) {
-	ivec2 most = textureSize(heights, 0) - 1;
-	vec2 at = clamp((p + half_size) / (2.0 * half_size), 0.0, 0.99999) * vec2(most);
-	ivec2 cell = ivec2(at);
-	vec2 part = at - vec2(cell);
-	float right = texelFetch(heights, cell + ivec2(1, 0), 0).r;
-	float below = texelFetch(heights, cell + ivec2(0, 1), 0).r;
-	if (part.x + part.y < 1.0) {
-		float near = texelFetch(heights, cell, 0).r;
-		return near + (right - near) * part.x + (below - near) * part.y;
-	}
-	float far = texelFetch(heights, cell + ivec2(1, 1), 0).r;
-	return far + (below - far) * (1.0 - part.x) + (right - far) * (1.0 - part.y);
 }
 
 void vertex() {
