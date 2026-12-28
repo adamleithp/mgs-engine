@@ -8,7 +8,7 @@ signal removed(placed: Placement)
 const PLANT_CELL := 2.0
 const PROP_CELL := 4.0
 const REEDS_HIDE := 0.85
-const NAV_MARGIN := 1.0
+const NAV_MARGIN := 1.6
 const PREFIXES: Dictionary[Placement.Kind, String] = {
 	Placement.Kind.PLACE: "place",
 	Placement.Kind.CHECKPOINT: "checkpoint",
@@ -197,7 +197,7 @@ func _index_props() -> void:
 	_props_near = SpatialHash.new(PROP_CELL)
 	_floors.clear()
 	for prop in props:
-		_props_near.add(prop, prop.reach() + NavMap.CLEARANCE)
+		_props_near.add(prop, prop.reach() + NavMap.APRON)
 		if prop.made_as.is_floor:
 			_floors.append(prop)
 

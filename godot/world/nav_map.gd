@@ -3,6 +3,7 @@ extends RefCounted
 
 const CELL := 0.8
 const CLEARANCE := 0.45
+const APRON := CELL
 const HEADROOM := 1.8
 const STEP_UP := 0.3
 const EDGE_DROP := 0.4
@@ -79,7 +80,7 @@ func _is_open(at: Vector2) -> bool:
 	var on_floor := false
 	for placed in _level.props_around(at.x, at.y):
 		var prop := placed as Prop
-		if not prop.covers(at.x, at.y, CLEARANCE):
+		if not prop.covers(at.x, at.y, APRON if prop.made_as.is_floor else CLEARANCE):
 			continue
 		var base := _level.height(prop.x, prop.z)
 		var top := base + prop.top

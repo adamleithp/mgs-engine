@@ -2,7 +2,7 @@ class_name Round
 extends RefCounted
 
 const TURN := 4.0 * LevelClock.TICK
-const SWAY_FADE := 30.0
+const SWAY_FADE := 60.0
 const HOLD_SWAY := Vector2(0.9, 0.9)
 const WALK_SWAY := Vector2(0.5, 0.35)
 
