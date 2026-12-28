@@ -130,13 +130,14 @@ func move(body: RID, centre: Vector3, delta: Vector3, snap: bool) -> void:
 
 func _settle(body: RID, at: Vector3, snap: bool) -> void:
 	moved = at
-	if not _push(body, at, Vector3.DOWN * (GROUND_SNAP if snap else GROUND_TOUCH)):
-		return
-	if _motion_result.get_collision_normal().y < FLOOR:
-		return
-	grounded = true
-	if snap:
-		moved = at + Vector3(0.0, _motion_result.get_travel().y, 0.0)
+	if _finds_floor(body, at, GROUND_TOUCH) or (snap and _finds_floor(body, at, GROUND_SNAP)):
+		grounded = true
+		if snap:
+			moved.y += _motion_result.get_travel().y
+
+
+func _finds_floor(body: RID, at: Vector3, reach: float) -> bool:
+	return _push(body, at, Vector3.DOWN * reach) and _motion_result.get_collision_normal().y >= FLOOR
 
 
 func _push(body: RID, from: Vector3, motion: Vector3) -> bool:

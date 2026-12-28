@@ -13,6 +13,7 @@ var _physics: PhysicsWorld
 var _player: Player
 var _disguise: Disguise
 var _events: SimEvents
+var _imagined := Concealment.new()
 
 
 func _init(level: Level, physics: PhysicsWorld, player: Player, disguise: Disguise, events: SimEvents) -> void:
@@ -40,10 +41,10 @@ func wear(next: Uniforms.Id) -> void:
 
 
 func previews() -> PackedFloat32Array:
-	_look_around()
+	_look_around(_imagined)
 	var values := PackedFloat32Array()
 	for id: Uniforms.Id in Uniforms.Id.values():
-		values.append(here.in_uniform(id))
+		values.append(_imagined.in_uniform(id))
 	return values
 
 
@@ -52,23 +53,23 @@ func seen_from() -> float:
 
 
 func _read(on_edge: bool) -> float:
-	_look_around()
+	_look_around(here)
 	if not _disguise.convincing():
 		return here.in_uniform(uniform)
 	here.surface = _player.surface
 	return here.as_sheep(on_edge)
 
 
-func _look_around() -> void:
+func _look_around(scene: Concealment) -> void:
 	var at := _player.position
 	var cover := _player.cover()
-	here.surface = _player.backdrop()
-	here.lowness = _player.lowness
-	here.speed = _player.speed()
-	here.still_for = _player.still_for
-	here.foliage = _level.foliage(at.x, at.z)
-	here.in_shade = _in_shade()
-	here.against_wall = cover != null and cover.pressed()
+	scene.surface = _player.backdrop()
+	scene.lowness = _player.lowness
+	scene.speed = _player.speed()
+	scene.still_for = _player.still_for
+	scene.foliage = _level.foliage(at.x, at.z)
+	scene.in_shade = _in_shade()
+	scene.against_wall = cover != null and cover.pressed()
 
 
 func _in_shade() -> bool:
