@@ -18,11 +18,9 @@ var _item := -1
 func _init() -> void:
 	custom_minimum_size.x = WIDTH
 	add_theme_constant_override("separation", 8)
-	var figure := Ink.row(6)
-	_percent.add_theme_constant_override("line_spacing", 0)
+	var figure := BaselineRow.new()
 	var sign_mark := Ink.written("%", 34, Ink.PAPER, Ink.FIGURES)
 	for part: Label in [_percent, sign_mark, _what]:
-		part.size_flags_vertical = Control.SIZE_SHRINK_END
 		figure.add_child(part)
 	add_child(figure)
 	var bar := ColorRect.new()

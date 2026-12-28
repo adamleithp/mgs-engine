@@ -5,11 +5,7 @@ uniform float amount;
 instance uniform float known = 0.0;
 
 void vertex() {
-	if (amount * known < 0.01) {
-		POSITION = vec4(0.0);
-	} else {
-		POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	}
+	VERTEX *= step(0.01, amount * known);
 }
 
 void fragment() {
