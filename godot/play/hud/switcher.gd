@@ -16,12 +16,7 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	modulate.a = 0.0
 	visible = false
-	var shade := TextureRect.new()
-	shade.texture = _shade()
-	shade.set_anchors_preset(PRESET_FULL_RECT)
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(shade)
+	add_child(Ink.shade([0.22, 0.48, 0.72], [0.9, 0.55, 0.0], Vector2(1.0, 0.4)))
 	var cards := Ink.column(5)
 	var across := Ink.column(16)
 	var parts := HFlowContainer.new()
@@ -38,8 +33,12 @@ func _init() -> void:
 		items.add_child(_items[-1])
 	across.add_child(parts)
 	across.add_child(items)
-	_pin(cards, 292.0, 528.0)
-	_pin(across, 552.0, 1120.0)
+	cards.custom_minimum_size.x = 236.0
+	across.custom_minimum_size.x = 568.0
+	add_child(cards)
+	add_child(across)
+	Ink.pin(cards, Vector2(0.0, 1.0), Vector2(292.0, -24.0))
+	Ink.pin(across, Vector2(0.0, 1.0), Vector2(552.0, -24.0))
 
 
 func update(sim: Sim, dressing: bool, dt: float) -> void:
@@ -60,57 +59,46 @@ func update(sim: Sim, dressing: bool, dt: float) -> void:
 		_items[i].show_count(sim.throwing.carried[i], i == sim.throwing.selected)
 
 
-func _pin(part: Control, from: float, to: float) -> void:
-	part.anchor_top = 1.0
-	part.anchor_bottom = 1.0
-	part.offset_left = from
-	part.offset_right = to
-	part.offset_bottom = -24.0
-	part.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(part)
-
-
-static func _shade() -> GradientTexture2D:
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.22, 0.48, 0.72])
-	var dark := Color(0.094, 0.07, 0.035)
-	fade.colors = PackedColorArray([Color(dark, 0.9), Color(dark, 0.55), Color(dark, 0.0)])
-	var made := GradientTexture2D.new()
-	made.gradient = fade
-	made.fill_from = Vector2(0.0, 1.0)
-	made.fill_to = Vector2(1.0, 0.4)
-	return made
-
-
 class Card:
 	extends PanelContainer
 
 	static var _resting := Ink.box(Ink.CARD, 4)
-	static var _chosen := _outlined()
+	static var _chosen := Ink.box(Ink.PAPER, 4)
 
-	func choose(chosen: bool) -> void:
-		add_theme_stylebox_override("panel", _chosen if chosen else _resting)
+	var chosen := false
+	var _words: Dictionary[Label, Color] = {}
 
-	static func _outlined() -> StyleBoxFlat:
-		var made := Ink.box(Color("4d3f28"), 4)
-		made.border_color = Ink.PAPER
-		made.set_border_width_all(2)
+	func _init() -> void:
+		add_theme_stylebox_override("panel", _resting)
+
+	func say(text: String, size: int, colour: Color, font: Font) -> Label:
+		var made := Ink.written(text, size, colour, font)
+		_words[made] = colour
 		return made
+
+	func choose(now: bool) -> void:
+		if chosen == now:
+			return
+		chosen = now
+		add_theme_stylebox_override("panel", _chosen if now else _resting)
+		for word in _words:
+			word.add_theme_color_override("font_color", Ink.GROUND if now else _words[word])
+			word.add_theme_color_override("font_shadow_color", Color.TRANSPARENT if now else Ink.SHADOW)
 
 
 class UniformCard:
 	extends Card
 
-	var _value := Ink.label(26, Ink.PAPER, Ink.FIGURES)
+	var _value := say("", 26, Ink.PAPER, Ink.FIGURES)
 
 	func _init(id: Uniforms.Id) -> void:
+		super()
 		custom_minimum_size.y = 54.0
-		choose(false)
 		var row := Ink.row(12)
 		var cloth := Ink.picture(Pictures.swatch(id), 50.0)
 		cloth.custom_minimum_size.x = 62.0
 		var digit := Ink.keycap(str(id + 1))
-		var name := Ink.written(Uniforms.NAMES[id], 16, Ink.PAPER, Ink.STRONG)
+		var name := say(Uniforms.NAMES[id], 16, Ink.PAPER, Ink.STRONG)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cloth.add_child(digit)
 		digit.position = Vector2(4.0, 4.0)
@@ -121,20 +109,22 @@ class UniformCard:
 		add_child(row)
 
 	func show_value(value: float, worn: bool, best: bool) -> void:
-		_value.text = "%d%%" % roundi(value)
-		_value.add_theme_color_override("font_color", Ink.STRAW if best else Ink.PAPER)
 		choose(worn)
+		_value.text = "%d%%" % roundi(value)
+		var plain := Ink.GROUND if worn else Ink.PAPER
+		var bright := Ink.DEEP_STRAW if worn else Ink.STRAW
+		_value.add_theme_color_override("font_color", bright if best else plain)
 
 
 class ItemCard:
 	extends Card
 
 	var _picture: TextureRect
-	var _count := Ink.label(26, Ink.PAPER, Ink.FIGURES)
+	var _count := say("", 26, Ink.PAPER, Ink.FIGURES)
 
 	func _init(kind: Items.Kind) -> void:
+		super()
 		custom_minimum_size.x = 132.0
-		choose(false)
 		var padding := MarginContainer.new()
 		for side: String in ["left", "right", "top", "bottom"]:
 			padding.add_theme_constant_override("margin_" + side, 12)
@@ -146,19 +136,21 @@ class ItemCard:
 		_count.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		top.add_child(_picture)
 		top.add_child(_count)
-		var note := Ink.written("%s. Heard %d m away." % [Items.NOTES[kind], Items.NOISE[kind]], 13, Ink.DIM)
+		var note := say("%s. Heard %d m away." % [Items.NOTES[kind], Items.NOISE[kind]], 13, Ink.DIM, Ink.TEXT)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD
 		note.custom_minimum_size.y = 52.0
 		column.add_child(top)
-		column.add_child(Ink.written(Items.NAMES[kind], 16, Ink.PAPER, Ink.STRONG))
+		column.add_child(say(Items.NAMES[kind], 16, Ink.PAPER, Ink.STRONG))
 		column.add_child(note)
 		padding.add_child(column)
 		add_child(padding)
 
 	func show_count(count: int, held: bool) -> void:
 		_count.text = str(count)
-		_picture.modulate.a = 1.0 if count else 0.4
 		choose(held)
+		var strength := 1.0 if count else 0.4
+		_count.modulate.a = strength
+		_picture.modulate = Color(Ink.GROUND if held else Color.WHITE, strength)
 
 
 class PartRow:

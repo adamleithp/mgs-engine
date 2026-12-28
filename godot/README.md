@@ -14,9 +14,12 @@ From a terminal in the repository, `godot --path godot` opens the editor and `go
 | `world`, `schedule` | Levels, navigation, what every guard does at every tick | Data and pure functions |
 | `view` | Ground, props, plants, grass and sky | Draws a level and follows its changes. Shared by play and the editor. |
 | `play` | Input, camera, characters, display, sound | Reads the simulation, never changes it |
+| `workshop` | Scripts that build the character, item and sound files the game loads | Run by hand, never by the game |
 | `editor` | The world editor and its time scrubber | Changes a level only through `EditHistory`, so everything can be undone |
 
 Distances are metres, up is +Y, and a yaw of 0 faces +Z.
+The code carries no comments. Names say what it does and these documents say why.
+
 ## The world editor
 
 Everything in a level happens on one clock of 60 frames a second. The timeline at the bottom has a lane for each guard, and the world above shows the exact frame under the playhead. What the editor shows at a frame is what an undisturbed guard does at that frame in play, because both read the same schedule.
@@ -50,8 +53,36 @@ A guard has stops. Each has a place, the frame they arrive, how long they wait, 
 
 `Round.sample(tick, pose)` answers where a guard is at any frame without playing up to it, which is why scrubbing backwards costs the same as forwards.
 
-## Tests
+## Playing
 
-`godot --headless --path godot -s res://tests/run.gd` runs everything. Add `-- round timetable` for only those files.
+Play starts at the checkpoint selected in the editor, or at the level's start. The keys are listed on the pause menu (P). Esc or F1 goes back to the world editor.
+A gamepad works as well: left stick to move, right stick to look, triggers to look closer and to throw.
 
-The code carries no comments. Names say what it does and these documents say why.
+`PlaySession.open(level, checkpoint, view)` plays from any checkpoint and never changes the level.
+
+## Checks
+
+    godot --headless --path godot -s tests/run.gd
+    godot --headless --path godot -s tests/run.gd -- movement cover
+
+The first line runs every test, the second only the ones named.
+
+## Rebuilding models and sounds
+
+    godot --headless --path godot -s workshop/make_models.gd
+    godot --headless --path godot -s workshop/make_sounds.gd
+
+The characters are sculpted from the shapes in `workshop/outfits.gd`. The fabric pictures come from the browser version.
+
+## Why it is built this way
+
+- The simulation runs at a fixed 60 steps a second and the picture is blended between steps, so it stays smooth on a 120 Hz screen and the same input always gives the same result.
+- Slow motion feeds the simulation less time. It never changes the length of a step.
+- The simulation asks the physics engine questions and moves bodies itself. Nothing is left to a physics step.
+- A character's 17 bones are all placed directly, without parents, because the pose is solved in the space of the body.
+- Cloth is coloured from where each point sits on the resting body, so patterns stay put as the body bends.
+- The sense view and its yellow guards are always in the scene, so nothing has to be compiled when Q is first pressed.
+
+## Not carried over from the browser version
+
+Guards do not learn between runs. In the browser version they changed where they stood, and here the schedule in the level decides that.

@@ -32,6 +32,7 @@ void vertex() {
 	blade.xz = mat2(vec2(cos(yaw), -sin(yaw)), vec2(sin(yaw), cos(yaw))) * blade.xz;
 	blade *= size * grown * vec3(1.0, mix(0.6, 1.0, thick), 1.0);
 	vec3 root = vec3(spot.x, ground(spot) - SUNK, spot.y);
+	blade.y *= mix(0.22, 1.0, smoothstep(0.3, 1.0, clearance(root, CAMERA_POSITION_WORLD)));
 	vec3 at = gusted(root + blade, root, blade.y, stiffness, TIME);
 	VERTEX = parted(at, root, blade.y);
 	NORMAL = vec3(0.0, 1.0, 0.0);
@@ -39,7 +40,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, FRONT_FACING ? 1.0 : -1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.1;
 }

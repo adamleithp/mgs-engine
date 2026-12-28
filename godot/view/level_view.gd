@@ -133,10 +133,14 @@ func _light() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.9
-	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 0.82
 	environment.fog_enabled = true
 	environment.fog_light_color = HAZE
-	environment.fog_density = 0.0045
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_density = 1.0
+	environment.fog_depth_begin = 5.0
+	environment.fog_depth_end = 190.0
 	environment.fog_sky_affect = 0.0
 	var holder := WorldEnvironment.new()
 	holder.environment = environment

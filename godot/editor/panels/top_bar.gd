@@ -20,7 +20,9 @@ func _init(bench: Workbench) -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(space)
-	row.add_child(Look.button("Top view", "T", bench.camera.toggle_overhead))
+	var top_view := Look.toggle("Top view", "T", bench.camera.overhead, func(on: bool) -> void: bench.camera.overhead = on)
+	bench.camera.overhead_changed.connect(top_view.set_pressed_no_signal)
+	row.add_child(top_view)
 	var play := Look.button("Play", "P: play from the selected checkpoint. Shift P: from under the pointer, at this moment", bench.play_from_selected)
 	play.add_theme_stylebox_override("normal", Look.box(Look.STRAW, 4, 7))
 	play.add_theme_color_override("font_color", Look.GROUND)

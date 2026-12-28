@@ -7,6 +7,12 @@ global uniform vec4 parting_3;
 global uniform vec4 parting_4;
 global uniform vec4 parting_5;
 
+float clearance(vec3 root, vec3 eye) {
+	vec3 aim = parting_0.xyz + vec3(0.0, 0.35, 0.0) - eye;
+	float along = clamp(dot(root + vec3(0.0, 0.4, 0.0) - eye, aim) / dot(aim, aim), 0.0, 0.86);
+	return parting_0.w > 0.0 ? distance(root.xz, (eye + aim * along).xz) : 1000.0;
+}
+
 vec3 gusted(vec3 at, vec3 root, float up, float stiffness, float time) {
 	float gust = sin(time * 0.9 + root.x * 0.16 + root.z * 0.11) * 0.5 + 0.5;
 	float sway = (0.25 + gust) * sin(time * 2.3 + root.x * 0.9 + root.z * 0.7) * stiffness;

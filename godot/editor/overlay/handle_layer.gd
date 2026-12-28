@@ -64,7 +64,7 @@ func _draw() -> void:
 	if _bench.layers.shows(Layers.Kind.GRID):
 		_draw_squares()
 	if play_spot.is_finite() and _in_front(play_spot):
-		var at := _project(play_spot + Vector3.UP * CHEST)
+		var at := _project(play_spot)
 		draw_circle(at, 6.0, Look.INK)
 		_write(at + Vector2(10, 5), "you, last run", Look.INK)
 	_draw_caption()

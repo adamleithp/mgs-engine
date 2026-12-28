@@ -83,9 +83,12 @@ func _process(delta: float) -> void:
 	var keys := _camera_keys()
 	bench.playhead.step(delta)
 	bench.history.step(delta)
+	_point(_pointer.screen)
 	bench.camera.step(delta, Vector2(keys.x, keys.y), keys.z, Input.is_key_pressed(KEY_SHIFT))
 	_view.look_from(bench.camera.global_position)
 	_overlay.step()
+	_overlay.hover(_pointer.ground)
+	_status.point_at(_pointer.ground, _overlay.watched_share(_pointer.ground))
 	_handles.play_spot = _trail.at_tick(bench.playhead.tick)
 	_handles.queue_redraw()
 
@@ -118,13 +121,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif pinch:
 		bench.camera.zoom((1.0 - pinch.factor) * 9.0, bench.camera.ground_under(pinch.position))
 	elif key and key.pressed:
-		_point(_pointer.screen, key.shift_pressed)
 		if _shortcuts.press(key):
 			get_viewport().set_input_as_handled()
 
 
 func _on_button(event: InputEventMouseButton) -> void:
-	_point(event.position, event.shift_pressed)
+	_pointer.shifted = event.shift_pressed
+	_point(event.position)
 	match event.button_index:
 		MOUSE_BUTTON_WHEEL_UP when event.pressed:
 			bench.camera.zoom(-event.factor, _world_pointer())
@@ -161,15 +164,14 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 	if _sliding:
 		bench.camera.drag(event.relative, get_viewport().get_visible_rect().size.y)
 		return
-	_point(event.position, event.shift_pressed)
+	_pointer.shifted = event.shift_pressed
+	_point(event.position)
 	if _pressing:
 		bench.tool.drag(_pointer)
 		return
 	_handles.hover(_handles.handle_at(event.position))
 	bench.tool.hover(_pointer)
 	_show_preview()
-	_overlay.hover(_pointer.ground)
-	_status.point_at(_pointer.ground, _overlay.watched_share(_pointer.ground))
 
 
 func _bind_keys() -> void:
@@ -241,11 +243,10 @@ func _play_from_pointer() -> void:
 		play_asked.emit(bench.checkpoint_here(_pointer.ground))
 
 
-func _point(screen: Vector2, shifted: bool) -> void:
+func _point(screen: Vector2) -> void:
 	_pointer.screen = screen
 	var under := bench.camera.ground_under(screen)
 	_pointer.ground = Vector2(under.x, under.z)
-	_pointer.shifted = shifted
 
 
 func _world_pointer() -> Vector3:
@@ -278,6 +279,7 @@ func _build_panels() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.resized.connect(func() -> void: bench.camera.show_within(gap.get_global_rect(), _panels.size))
 	var middle := HBoxContainer.new()
 	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE

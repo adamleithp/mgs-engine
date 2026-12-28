@@ -1,6 +1,8 @@
 class_name GodCamera
 extends Camera3D
 
+signal overhead_changed(on: bool)
+
 const NEAREST := 3.0
 const FURTHEST := 220.0
 const ZOOM_STEP := 1.12
@@ -12,14 +14,19 @@ const HIGHEST_PITCH := 1.5
 const FLAT_PITCH := PI / 2.0
 const SETTLE := 14.0
 const LENS := 50.0
+const HALF_VIEW := 0.4663
 const PAN_GESTURE := 0.012
 
-var overhead := false
+var overhead := false:
+	set(value):
+		overhead = value
+		overhead_changed.emit(value)
 var heading: float:
 	get:
 		return wrapf(global_rotation.y + PI, -PI, PI)
 
 var _level: Level
+var _clear := Rect2(0.0, 0.0, 1.0, 1.0)
 var _pivot := Vector3.ZERO
 var _yaw := 0.0
 var _pitch := 0.95
@@ -74,7 +81,11 @@ func frame(at: Vector2, closer_than: float) -> void:
 
 func whole_level() -> void:
 	_pivot = Vector3.ZERO
-	_reach = _level.half_size * 2.1
+	_reach = _level.half_size / (HALF_VIEW * _clear.size.y)
+
+
+func show_within(clear: Rect2, whole: Vector2) -> void:
+	_clear = Rect2(clear.position / whole, clear.size / whole)
 
 
 func toggle_overhead() -> void:
@@ -114,7 +125,7 @@ func _ground_pivot() -> void:
 
 
 func _metres_per_pixel(view_height: float) -> float:
-	return 2.0 * _reach * tan(deg_to_rad(LENS) * 0.5) / view_height
+	return 2.0 * _reach * HALF_VIEW / view_height
 
 
 func _ease(delta: float) -> void:
@@ -131,3 +142,4 @@ func _place() -> void:
 	var at := _shown_pivot + turned.z * _shown_reach
 	at.y = maxf(at.y, _level.height(at.x, at.z) + 0.5)
 	transform = Transform3D(turned, at)
+	v_offset = (_clear.get_center().y - 0.5) * 2.0 * HALF_VIEW * _shown_reach

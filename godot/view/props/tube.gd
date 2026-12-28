@@ -46,6 +46,6 @@ static func _rim(half_length: float, radius: float, end: float, ragged: Callable
 			tool.add_vertex(Vector3(x, sin(angle) * reach, cos(angle) * reach))
 	for side in SIDES:
 		var a := side * 2
-		for index: int in [a, a + 1, a + 2, a + 2, a + 1, a + 3] if end < 0.0 else [a, a + 2, a + 1, a + 2, a + 3, a + 1]:
+		for index: int in [a, a + 1, a + 2, a + 2, a + 1, a + 3] if end > 0.0 else [a, a + 2, a + 1, a + 2, a + 3, a + 1]:
 			tool.add_index(index)
 	return tool.commit()

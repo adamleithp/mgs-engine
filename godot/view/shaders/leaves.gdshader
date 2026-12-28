@@ -12,8 +12,10 @@ varying vec3 outward;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
-	float up = VERTEX.y - root.y;
-	vec3 at = gusted(VERTEX, root, min(up, 2.5), stiffness, TIME);
+	float clear = clearance(root, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	vec3 leaf = root + (VERTEX - root) * mix(1.0, mix(0.4, 1.0, smoothstep(0.4, 1.5, clear)), yields);
+	float up = leaf.y - root.y;
+	vec3 at = gusted(leaf, root, min(up, 2.5), stiffness, TIME);
 	VERTEX = mix(at, parted(at, root, up), yields);
 	outward = NORMAL;
 }

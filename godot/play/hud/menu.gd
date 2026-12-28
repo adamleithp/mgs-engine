@@ -28,17 +28,8 @@ var _button := Button.new()
 func _init() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	visible = false
-	var shade := TextureRect.new()
-	shade.texture = _shade()
-	shade.set_anchors_preset(PRESET_FULL_RECT)
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	add_child(shade)
+	add_child(Ink.shade([0.0, 0.42, 0.78], [0.9, 0.62, 0.04], Vector2.ONE))
 	var sheet := Ink.column(18)
-	sheet.anchor_top = 0.5
-	sheet.anchor_bottom = 0.5
-	sheet.grow_vertical = Control.GROW_DIRECTION_BOTH
-	sheet.offset_left = 96.0
-	sheet.offset_right = 556.0
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_text.custom_minimum_size.x = 460.0
 	_dress_button()
@@ -47,6 +38,7 @@ func _init() -> void:
 	sheet.add_child(_button)
 	sheet.add_child(_key_list())
 	add_child(sheet)
+	Ink.pin(sheet, Vector2(0.0, 0.5), Vector2(96.0, 0.0))
 	_button.pressed.connect(_choose)
 
 
@@ -90,13 +82,3 @@ static func _key_list() -> GridContainer:
 		list.add_child(cap)
 		list.add_child(what)
 	return list
-
-
-static func _shade() -> GradientTexture2D:
-	var dark := Color(0.102, 0.078, 0.039)
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.0, 0.42, 0.78])
-	fade.colors = PackedColorArray([Color(dark, 0.9), Color(dark, 0.62), Color(dark, 0.04)])
-	var made := GradientTexture2D.new()
-	made.gradient = fade
-	return made

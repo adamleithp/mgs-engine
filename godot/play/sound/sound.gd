@@ -2,7 +2,8 @@ class_name Sound
 extends Node
 
 const VOICES := 24
-const OUT := 0.7
+const HEADROOM := 1.25
+const OUT := 0.7 * HEADROOM
 const WIND := 0.05
 const GUST := 0.03
 const GUSTS_EVERY := 9.1
@@ -17,22 +18,22 @@ const BY_SURFACE: Dictionary[Surface.Kind, String] = {
 	Surface.Kind.METAL: "step_metal",
 }
 const BY_ITEM: Array[String] = ["impact_rock", "impact_brick", "impact_bottle", "impact_tin"]
-const LOUDEST: Dictionary[String, float] = {
-	step_grass = 0.58, step_leaves = 1.335, step_mud = 0.247, step_gravel = 0.668, step_rock = 0.499, step_concrete = 0.347, step_metal = 0.314,
-	impact_rock = 0.225, impact_brick = 0.275, impact_bottle = 0.934, impact_tin = 0.298,
-	thud = 0.222, cloth = 0.087, tick = 0.03, whoosh = 0.071, bleat = 0.282,
-	sense_on = 0.338, sense_off = 0.326, curious = 0.153, alert = 0.214, close_call = 0.379, slipped = 0.129, calm = 0.093, reached = 0.169,
-}
+const NAMES: Array[String] = [
+	"step_grass", "step_leaves", "step_mud", "step_gravel", "step_rock", "step_concrete", "step_metal",
+	"impact_rock", "impact_brick", "impact_bottle", "impact_tin",
+	"thud", "cloth", "tick", "whoosh", "bleat",
+	"sense_on", "sense_off", "curious", "alert", "close_call", "slipped", "calm", "reached",
+]
 
-var _clips: Dictionary[String, Clip] = {}
+var _clips: Dictionary[String, AudioStream] = {}
 var _effects := AudioStreamPlayer.new()
 var _wind := AudioStreamPlayer.new()
 var _time := 0.0
 
 
 func _init() -> void:
-	for name in LOUDEST:
-		_clips[name] = Clip.new(name, LOUDEST[name])
+	for name in NAMES:
+		_clips[name] = load("res://play/sounds/%s.wav" % name)
 	var voices := AudioStreamPolyphonic.new()
 	voices.polyphony = VOICES
 	_effects.stream = voices
@@ -56,9 +57,8 @@ func hush(quiet: bool) -> void:
 
 
 func play(name: String, volume := 1.0) -> void:
-	var clip := _clips[name]
 	var voices := _effects.get_stream_playback() as AudioStreamPlaybackPolyphonic
-	voices.play_stream(clip.stream, 0.0, linear_to_db(volume * clip.level * OUT), randf_range(1.0 - WAVERS, 1.0 + WAVERS) if _varies(name) else 1.0)
+	voices.play_stream(_clips[name], 0.0, linear_to_db(volume * OUT), randf_range(1.0 - WAVERS, 1.0 + WAVERS) if _varies(name) else 1.0)
 
 
 func step(surface: Surface.Kind, heard: float) -> void:
