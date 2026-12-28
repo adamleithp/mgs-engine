@@ -69,4 +69,4 @@ func _notes(pitch_then_delay: Array[float], voice: SoundWave.Voice, gain: float,
 
 
 func _save(name: String, wave: SoundWave) -> void:
-	print("%s %.3f" % [name, wave.save("res://play/sounds/%s.wav" % name)])
+	wave.save("res://play/sounds/%s.wav" % name)

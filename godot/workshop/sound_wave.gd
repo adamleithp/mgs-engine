@@ -6,7 +6,6 @@ enum Voice { SINE, TRIANGLE, SAW }
 
 const RATE := 44100
 const SILENCE := 0.0001
-const LOUDEST := 0.9
 
 var _samples := PackedFloat32Array()
 var _random := SeededRandom.new(1)
@@ -54,20 +53,17 @@ func wind(length: float) -> SoundWave:
 	return self
 
 
-func save(path: String) -> float:
-	var peak := 0.0
-	for sample in _samples:
-		peak = maxf(peak, absf(sample))
+func save(path: String) -> void:
 	var bytes := PackedByteArray()
 	bytes.resize(_samples.size() * 2)
 	for i in _samples.size():
-		bytes.encode_s16(i * 2, roundi(_samples[i] / peak * LOUDEST * 32767.0))
+		assert(absf(_samples[i]) < Sound.HEADROOM, "%s is too loud" % path)
+		bytes.encode_s16(i * 2, roundi(_samples[i] / Sound.HEADROOM * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE
 	stream.data = bytes
 	stream.save_to_wav(path)
-	return peak / LOUDEST
 
 
 func _pluck(wave: PackedFloat32Array, gain: float, attack: float, length: float, delay: float) -> SoundWave:

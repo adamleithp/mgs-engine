@@ -26,10 +26,6 @@ static func guard() -> Character:
 	return Character.new(preload("res://play/models/guard.res"), preload("res://play/models/guard_far.res"))
 
 
-static func scout() -> Character:
-	return Character.new(preload("res://play/models/scout.res"), preload("res://play/models/scout_far.res"))
-
-
 func _init(near: Mesh, far: Mesh) -> void:
 	material.shader = BODY
 	_input.time = randf() * 10.0

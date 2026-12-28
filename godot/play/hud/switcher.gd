@@ -16,12 +16,7 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	modulate.a = 0.0
 	visible = false
-	var shade := TextureRect.new()
-	shade.texture = _shade()
-	shade.set_anchors_preset(PRESET_FULL_RECT)
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(shade)
+	add_child(Ink.shade([0.22, 0.48, 0.72], [0.9, 0.55, 0.0], Vector2(1.0, 0.4)))
 	var cards := Ink.column(5)
 	var across := Ink.column(16)
 	var parts := HFlowContainer.new()
@@ -38,8 +33,12 @@ func _init() -> void:
 		items.add_child(_items[-1])
 	across.add_child(parts)
 	across.add_child(items)
-	_pin(cards, 292.0, 528.0)
-	_pin(across, 552.0, 1120.0)
+	cards.custom_minimum_size.x = 236.0
+	across.custom_minimum_size.x = 568.0
+	add_child(cards)
+	add_child(across)
+	Ink.pin(cards, Vector2(0.0, 1.0), Vector2(292.0, -24.0))
+	Ink.pin(across, Vector2(0.0, 1.0), Vector2(552.0, -24.0))
 
 
 func update(sim: Sim, dressing: bool, dt: float) -> void:
@@ -58,28 +57,6 @@ func update(sim: Sim, dressing: bool, dt: float) -> void:
 		_uniforms[i].show_value(previews[i], i == camouflage.uniform, previews[i] == best)
 	for i in _items.size():
 		_items[i].show_count(sim.throwing.carried[i], i == sim.throwing.selected)
-
-
-func _pin(part: Control, from: float, to: float) -> void:
-	part.anchor_top = 1.0
-	part.anchor_bottom = 1.0
-	part.offset_left = from
-	part.offset_right = to
-	part.offset_bottom = -24.0
-	part.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(part)
-
-
-static func _shade() -> GradientTexture2D:
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.22, 0.48, 0.72])
-	var dark := Color(0.094, 0.07, 0.035)
-	fade.colors = PackedColorArray([Color(dark, 0.9), Color(dark, 0.55), Color(dark, 0.0)])
-	var made := GradientTexture2D.new()
-	made.gradient = fade
-	made.fill_from = Vector2(0.0, 1.0)
-	made.fill_to = Vector2(1.0, 0.4)
-	return made
 
 
 class Card:

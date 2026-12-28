@@ -42,11 +42,11 @@ func _init() -> void:
 		_hints.add_child(hint)
 	for part: Control in [_shade, _switcher, _arcs, _meter, _message, _goal, _prompt, _hints]:
 		add_child(part)
-	_pin(_meter, Vector2(0.0, 1.0), Vector2(28.0, -24.0))
-	_pin(_hints, Vector2(1.0, 1.0), Vector2(-28.0, -24.0))
-	_pin(_prompt, Vector2(0.5, 1.0), Vector2(0.0, -26.0))
-	_pin(_goal, Vector2(0.5, 0.0), Vector2(0.0, 22.0))
-	_pin(_message, Vector2(0.5, 0.21), Vector2.ZERO)
+	Ink.pin(_meter, Vector2(0.0, 1.0), Vector2(28.0, -24.0))
+	Ink.pin(_hints, Vector2(1.0, 1.0), Vector2(-28.0, -24.0))
+	Ink.pin(_prompt, Vector2(0.5, 1.0), Vector2(0.0, -26.0))
+	Ink.pin(_goal, Vector2(0.5, 0.0), Vector2(0.0, 22.0))
+	Ink.pin(_message, Vector2(0.5, 0.21), Vector2.ZERO)
 	resized.connect(func() -> void: _tint.set_shader_parameter("size", size))
 
 
@@ -69,25 +69,6 @@ func update(sim: Sim, playing_for: float, yaw: float, dressing: bool, dt: float)
 	_goal.update(sim, yaw)
 	_prompt.visible = not dressing
 	_prompt.update(sim)
-
-
-func _pin(part: Control, corner: Vector2, offset: Vector2) -> void:
-	part.anchor_left = corner.x
-	part.anchor_right = corner.x
-	part.anchor_top = corner.y
-	part.anchor_bottom = corner.y
-	part.offset_left = offset.x
-	part.offset_right = offset.x
-	part.offset_top = offset.y
-	part.offset_bottom = offset.y
-	part.grow_horizontal = _growth(corner.x)
-	part.grow_vertical = _growth(corner.y)
-
-
-static func _growth(corner: float) -> GrowDirection:
-	if corner == 0.5:
-		return GROW_DIRECTION_BOTH
-	return GROW_DIRECTION_BEGIN if corner == 1.0 else GROW_DIRECTION_END
 
 
 class GoalPointer:
