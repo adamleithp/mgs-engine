@@ -23,7 +23,7 @@ func press(at: Pointer, picked: Handle) -> void:
 	if not guard or not at.on_ground:
 		return
 	var twin := Timetable.copy(guard)
-	var index := Timetable.append_stop(bench.level.nav, twin, at.spot, _speed(at))
+	var index := Timetable.append_stop(bench.level.nav, twin, at.ground, _speed(at))
 	bench.history.once("Walk %s on" % guard.id, guard, twin.write())
 	bench.playhead.playing = false
 	bench.playhead.seek(twin.stops[index].arrives)
@@ -38,7 +38,7 @@ func hover(at: Pointer) -> void:
 	if not guard or not at.on_ground:
 		return
 	var last := guard.stops[-1]
-	_path = bench.level.nav.path(last.at, at.spot)
+	_path = bench.level.nav.path(last.at, at.ground)
 	if _path.is_empty():
 		_caption = "No way to walk there"
 		return
@@ -63,4 +63,4 @@ func caption() -> String:
 
 
 func _speed(at: Pointer) -> float:
-	return Timetable.BRISK if at.hurried else Timetable.STROLL
+	return Timetable.BRISK if at.shifted else Timetable.STROLL

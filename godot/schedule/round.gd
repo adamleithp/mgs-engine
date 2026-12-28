@@ -35,10 +35,6 @@ func first_tick() -> int:
 	return _stops[0].arrives
 
 
-func last_tick() -> int:
-	return _stops[0].arrives + lap_ticks if _ending == GuardPost.Ending.REPEAT else _stops[-1].leaves
-
-
 func lap_at(tick: int) -> int:
 	return maxi(0, tick - first_tick()) / lap_ticks if lap_ticks else 0
 

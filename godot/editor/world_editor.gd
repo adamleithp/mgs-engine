@@ -35,7 +35,6 @@ func _init(level: Level, view: LevelView) -> void:
 	_build_panels()
 	_bind_keys()
 	bench.tool_changed.connect(_show_preview)
-	bench.playhead.moved.connect(_show_preview)
 	bench.layers.changed.connect(_show_growth)
 	bench.play_asked.connect(play_asked.emit)
 
@@ -127,9 +126,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_button(event: InputEventMouseButton) -> void:
 	_point(event.position, event.shift_pressed)
 	match event.button_index:
-		MOUSE_BUTTON_WHEEL_UP:
+		MOUSE_BUTTON_WHEEL_UP when event.pressed:
 			bench.camera.zoom(-event.factor, _world_pointer())
-		MOUSE_BUTTON_WHEEL_DOWN:
+		MOUSE_BUTTON_WHEEL_DOWN when event.pressed:
 			bench.camera.zoom(event.factor, _world_pointer())
 		MOUSE_BUTTON_MIDDLE:
 			_sliding = event.pressed
@@ -147,6 +146,7 @@ func _on_left_button(event: InputEventMouseButton) -> void:
 	elif event.pressed:
 		_pressing = true
 		bench.tool.press(_pointer, _picked(event.position))
+		_show_preview()
 	else:
 		_turning = false
 		if _pressing:
@@ -241,12 +241,11 @@ func _play_from_pointer() -> void:
 		play_asked.emit(bench.checkpoint_here(_pointer.ground))
 
 
-func _point(screen: Vector2, snapped: bool) -> void:
+func _point(screen: Vector2, shifted: bool) -> void:
 	_pointer.screen = screen
 	var under := bench.camera.ground_under(screen)
 	_pointer.ground = Vector2(under.x, under.z)
-	_pointer.snapped = snapped
-	_pointer.hurried = snapped
+	_pointer.shifted = shifted
 
 
 func _world_pointer() -> Vector3:

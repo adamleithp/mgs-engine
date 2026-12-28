@@ -38,7 +38,7 @@ func drag(at: Pointer) -> void:
 			return
 		_start()
 	var target := at.ground + _offset
-	_move(target.round() if at.snapped else target)
+	_move(target.round() if at.shifted else target)
 
 
 func release(_at: Pointer) -> void:
