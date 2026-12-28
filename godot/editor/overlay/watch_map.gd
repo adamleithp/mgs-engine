@@ -18,6 +18,7 @@ var _across: int
 var _counts := PackedInt32Array()
 var _marked := PackedInt32Array()
 var _points := PackedVector3Array()
+var _ground_known := false
 var _tick := 0
 var _guard := 0
 var _pose := RoundPose.new()
@@ -30,6 +31,14 @@ func _init(level: Level, physics: PhysicsWorld, onlooker: Onlooker) -> void:
 	_onlooker = onlooker
 	_across = int(level.half_size * 2.0 / CELL)
 	texture = ImageTexture.create_from_image(Image.create_empty(_across, _across, false, Image.FORMAT_RF))
+	_counts.resize(_across * _across)
+	_marked.resize(_across * _across)
+	_points.resize(_across * _across)
+	forget_ground()
+
+
+func forget_ground() -> void:
+	_ground_known = false
 	restart()
 
 
@@ -37,20 +46,15 @@ func restart() -> void:
 	progress = 0.0
 	_tick = 0
 	_guard = 0
-	_counts.resize(_across * _across)
 	_counts.fill(0)
-	_marked.resize(_across * _across)
 	_marked.fill(-1)
-	_points.resize(_across * _across)
-	for cell in _points.size():
-		var x := (cell % _across + 0.5) * CELL - _level.half_size
-		var z := (cell / _across + 0.5) * CELL - _level.half_size
-		_points[cell] = Vector3(x, _level.stand_height(x, z) + _onlooker.height, z)
 
 
 func step() -> void:
 	if progress >= 1.0:
 		return
+	if not _ground_known:
+		_measure_ground()
 	var until := Time.get_ticks_usec() + BUDGET_USEC
 	while Time.get_ticks_usec() < until and _tick <= _level.length:
 		if _guard < _level.guards.size():
@@ -69,6 +73,14 @@ func share_at(at: Vector2) -> float:
 	if cell.clampi(0, _across - 1) != cell:
 		return 0.0
 	return float(_counts[cell.y * _across + cell.x]) / maxi(1, _tick / EVERY)
+
+
+func _measure_ground() -> void:
+	_ground_known = true
+	for cell in _points.size():
+		var x := (cell % _across + 0.5) * CELL - _level.half_size
+		var z := (cell / _across + 0.5) * CELL - _level.half_size
+		_points[cell] = Vector3(x, _level.stand_height(x, z) + _onlooker.height, z)
 
 
 func _look(guard: GuardPost) -> void:

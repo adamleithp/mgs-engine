@@ -112,7 +112,7 @@ func _survey() -> void:
 
 
 func _resurvey() -> void:
-	watch.restart()
+	watch.forget_ground()
 	for id in _guards:
 		_guards[id].fan.forget()
 
