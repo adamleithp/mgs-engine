@@ -70,7 +70,16 @@ func path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var steps := _grid.get_point_path(_cell_of(start), _cell_of(goal))
 	if steps.is_empty():
 		return steps
-	return _shorten(steps, from if walkable(from.x, from.y) else start, to if walkable(to.x, to.y) else goal)
+	if walkable(from.x, from.y):
+		steps[0] = from
+	if walkable(to.x, to.y):
+		steps[steps.size() - 1] = to
+	var way := _shorten(steps)
+	if way[0] != from:
+		way.insert(0, from)
+	if way[-1] != to:
+		way.append(to)
+	return way
 
 
 func _is_open(at: Vector2) -> bool:
@@ -106,10 +115,8 @@ func _ring(centre: Vector2i, ring: int) -> Array[Vector2i]:
 	return cells
 
 
-func _shorten(steps: PackedVector2Array, from: Vector2, to: Vector2) -> PackedVector2Array:
-	steps[0] = from
-	steps[steps.size() - 1] = to
-	var kept := PackedVector2Array([from])
+func _shorten(steps: PackedVector2Array) -> PackedVector2Array:
+	var kept := PackedVector2Array([steps[0]])
 	var here := 0
 	while here < steps.size() - 1:
 		var next := here + 1

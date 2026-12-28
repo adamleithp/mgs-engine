@@ -32,7 +32,7 @@ func _init(nav: NavMap, from: Stop, to: Stop, arrives: int, rests_after: bool) -
 	starts = from.leaves
 	ticks = maxi(1, arrives - starts)
 	points = nav.path(from.at, to.at)
-	reachable = not points.is_empty() and points[-1].distance_to(to.at) < NavMap.CELL
+	reachable = not points.is_empty()
 	if not reachable:
 		points = PackedVector2Array([from.at, to.at])
 	for i in range(1, points.size()):

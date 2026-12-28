@@ -27,9 +27,7 @@ func read(written: Dictionary) -> void:
 	stance = written.stance
 	uniform = written.uniform
 	carrying = {}
-	var carried: Dictionary = written.carrying
-	for item: String in carried:
-		carrying[item] = int(carried[item])
+	carrying.assign(written.carrying as Dictionary)
 
 
 func write() -> Dictionary:

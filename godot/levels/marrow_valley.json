@@ -4,7 +4,7 @@
 	"length": 14400,
 	"sun": [0.713067770004272,0.460043698549271,0.529050290584564],
 	"guards": [
-		{"id":"guard-1","name":"Meadow patrol","ending":"repeat","stops":[{"x":-11.0,"z":-4.5,"arrives":0,"holds":180},{"x":0.0,"z":6.5,"arrives":1020,"holds":60},{"x":16.0,"z":4.0,"arrives":1876,"holds":240},{"x":2.0,"z":-11.0,"arrives":3119,"holds":120}],"back_at":3955},
+		{"id":"guard-1","name":"Meadow patrol","ending":"repeat","stops":[{"x":-11.0,"z":-4.5,"arrives":0,"holds":180},{"x":1.2,"z":7.2,"arrives":1180,"holds":60},{"x":16.0,"z":4.0,"arrives":1985,"holds":240},{"x":2.0,"z":-11.0,"arrives":3228,"holds":120}],"back_at":4064},
 		{"id":"guard-2","name":"Gate guard","ending":"repeat","stops":[{"x":-1.0,"z":-22.5,"arrives":0,"holds":300},{"x":-8.0,"z":-24.5,"arrives":668,"holds":120},{"x":-1.0,"z":-15.0,"arrives":1417,"holds":300},{"x":8.0,"z":-22.8,"arrives":2386,"holds":180}],"back_at":3017},
 		{"id":"guard-3","name":"Yard guard","ending":"repeat","stops":[{"x":1.5,"z":-37.5,"arrives":0,"holds":180},{"x":-5.0,"z":-30.0,"arrives":698,"holds":120},{"x":-16.5,"z":-38.5,"arrives":1764,"holds":180},{"x":-7.5,"z":-43.8,"arrives":2464,"holds":240}],"back_at":3277},
 		{"id":"guard-4","name":"East wall patrol","ending":"repeat","stops":[{"x":23.5,"z":-24.0,"arrives":0,"holds":180},{"x":23.5,"z":-48.0,"arrives":1350,"holds":240},{"x":16.8,"z":-44.8,"arrives":1990,"holds":120},{"x":23.5,"z":-40.0,"arrives":2585,"holds":60}],"back_at":3431}

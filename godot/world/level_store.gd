@@ -25,7 +25,8 @@ static func read(id: String, written: Dictionary, terrain: TerrainMap) -> Level:
 	level.code = written.code
 	level.name = written.name
 	level.length = written.length
-	var towards: Array = written.sun
+	var towards: Array[float] = []
+	towards.assign(written.sun as Array)
 	level.sun = Vector3(towards[0], towards[1], towards[2]).normalized()
 	var contents: Array[Placement] = []
 	for section in SECTIONS:

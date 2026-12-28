@@ -14,7 +14,8 @@ var leaves: int:
 
 static func from(written: Dictionary) -> Stop:
 	var stop := Stop.new()
-	stop.at = Vector2(written.x, written.z)
+	stop.at.x = written.x
+	stop.at.y = written.z
 	stop.arrives = written.arrives
 	stop.holds = written.holds
 	stop.faces = written.get("faces", NAN)

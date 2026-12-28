@@ -47,7 +47,8 @@ func read(written: Dictionary) -> void:
 	look = written.look
 	rise = written.rise
 	yaw = written.yaw
-	var extents: Array = written.size
+	var extents: Array[float] = []
+	extents.assign(written.size as Array)
 	size = Vector3(extents[0], extents[1], extents[2])
 	seed_value = written.get("seed", 0)
 
